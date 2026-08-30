@@ -19,11 +19,14 @@ import { scopeOf } from '@deepseek-ai/dsh-scope'
 import { MAX_TIMER_DELAY_MS } from '@deepseek-ai/dsh-timeout'
 import { RECONNECT_DEFAULTS, resolveReconnectPolicy, startConnection } from './connection.ts'
 import type { ReconnectConfig } from './connection.ts'
+import { resolveToolCallTimeoutMs, resolveToolPolicy, TOOL_POLICY_DEFAULTS } from './policy.ts'
+import type { ToolPolicyConfig } from './policy.ts'
 // Side-effect type import: declaration-merges `ctx.tools` onto Context.
 import type {} from '@deepseek-ai/dsh-tools'
 
 export type { McpResult } from './tools.ts'
 export type { ReconnectConfig, ResolvedReconnectPolicy } from './connection.ts'
+export type { ToolPolicyConfig } from './policy.ts'
 
 /** Cordis plugin name used by loader diagnostics. */
 export const name = 'mcp-client'
@@ -66,6 +69,8 @@ export interface StdioConfig {
   cwd: string
   /** Per-tool-call timeout in milliseconds. */
   toolCallTimeoutMs: number
+  /** Raw-name selection, catalog bounds, and explicit parallel-call declarations. */
+  toolPolicy?: ToolPolicyConfig
   /** Fail plugin activation when the initial connection or tool synchronization fails. */
   failOnStartupError: boolean
   /** Automatic reconnect policy after a lost connection; omission uses the defaults. */
@@ -88,6 +93,8 @@ export interface StreamableHttpConfig {
   headers: Record<string, string>
   /** Per-tool-call timeout in milliseconds. */
   toolCallTimeoutMs: number
+  /** Raw-name selection, catalog bounds, and explicit parallel-call declarations. */
+  toolPolicy?: ToolPolicyConfig
   /** Fail plugin activation when the initial connection or tool synchronization fails. */
   failOnStartupError: boolean
   /** Automatic reconnect policy after a lost connection; omission uses the defaults. */
@@ -110,6 +117,15 @@ const Reconnect: z<ReconnectConfig> = z.object({
   maxAttempts: z.number().step(1).min(1).max(Number.MAX_SAFE_INTEGER).default(RECONNECT_DEFAULTS.maxAttempts),
 })
 
+const ToolPolicy: z<ToolPolicyConfig> = z.object({
+  allow: z.array(String),
+  deny: z.array(String).default([]),
+  parallelSafe: z.array(String).default([]),
+  maxTools: z.number().step(1).min(1).max(Number.MAX_SAFE_INTEGER).default(TOOL_POLICY_DEFAULTS.maxTools),
+  maxSchemaBytes: z.number().step(1).min(1).max(Number.MAX_SAFE_INTEGER).default(TOOL_POLICY_DEFAULTS.maxSchemaBytes),
+  maxListPages: z.number().step(1).min(1).max(Number.MAX_SAFE_INTEGER).default(TOOL_POLICY_DEFAULTS.maxListPages),
+})
+
 export const Config = z.union([
   z.object({
     transport: z.const('stdio'),
@@ -118,7 +134,8 @@ export const Config = z.union([
     args: z.array(String).default([]),
     env: z.dict(String).default({}),
     cwd: z.string().default(''),
-    toolCallTimeoutMs: z.number().default(DEFAULT_TOOL_CALL_TIMEOUT_MS),
+    toolCallTimeoutMs: z.number().step(1).min(1).max(MAX_TIMER_DELAY_MS).default(DEFAULT_TOOL_CALL_TIMEOUT_MS),
+    toolPolicy: ToolPolicy,
     failOnStartupError: z.boolean().default(false),
     reconnect: Reconnect,
   }),
@@ -127,7 +144,8 @@ export const Config = z.union([
     serverName: z.string().required().pattern(SERVER_NAME_PATTERN),
     url: z.string().required(),
     headers: z.dict(String).default({}),
-    toolCallTimeoutMs: z.number().default(DEFAULT_TOOL_CALL_TIMEOUT_MS),
+    toolCallTimeoutMs: z.number().step(1).min(1).max(MAX_TIMER_DELAY_MS).default(DEFAULT_TOOL_CALL_TIMEOUT_MS),
+    toolPolicy: ToolPolicy,
     failOnStartupError: z.boolean().default(false),
     reconnect: Reconnect,
   }),
@@ -148,6 +166,11 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   // construction that bypassed Schemastery) rejects THIS instance before any
   // effect registers.
   const reconnect = resolveReconnectPolicy(config.reconnect, `mcp-client(${config.serverName}): reconnect`)
+  const toolPolicy = resolveToolPolicy(config.toolPolicy, `mcp-client(${config.serverName}): toolPolicy`)
+  const toolCallTimeoutMs = resolveToolCallTimeoutMs(
+    config.toolCallTimeoutMs,
+    `mcp-client(${config.serverName}): toolCallTimeoutMs`,
+  )
 
   // Reserve the namespace next: a duplicate `serverName` fails THIS instance
   // at load with an actionable error and leaves the earlier instance intact.
@@ -170,7 +193,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   // The supervisor owns the client/transport generations, the reconnect
   // loop, and the live tool registrations; disposal stops reconnection,
   // quiesces in-flight work, and unregisters the current generation.
-  const connection = startConnection(ctx, config, reconnect)
+  const connection = startConnection(ctx, config, reconnect, toolPolicy, toolCallTimeoutMs)
 
   ctx.effect(() => {
     return () => connection.dispose()

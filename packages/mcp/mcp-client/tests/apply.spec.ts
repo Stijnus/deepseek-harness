@@ -7,6 +7,7 @@ import { Context } from '@deepseek-ai/cordis'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
 import { createScope } from '@deepseek-ai/dsh-scope'
+import { MAX_TIMER_DELAY_MS } from '@deepseek-ai/dsh-timeout'
 import type { Config } from '@deepseek-ai/dsh-mcp-client'
 
 // ---- Mock MCP SDK ----
@@ -143,6 +144,31 @@ describe('mcp-client plugin module exports', () => {
     expect(partial.reconnect).toEqual({ enabled: true, initialDelayMs: 100, maxDelayMs: 30_000, maxAttempts: 10 })
   })
 
+  it('Config schema materializes tool-policy defaults and validates timeout bounds', () => {
+    const resolved = ConfigSchema({
+      transport: 'stdio',
+      serverName: 'srv',
+      command: 'echo',
+      toolPolicy: { allow: ['read'], maxTools: 2 },
+    } as never)
+    expect(resolved.toolPolicy).toEqual({
+      allow: ['read'],
+      deny: [],
+      parallelSafe: [],
+      maxTools: 2,
+      maxSchemaBytes: 32 * 1024,
+      maxListPages: 32,
+    })
+    for (const toolCallTimeoutMs of [0, 1.5, MAX_TIMER_DELAY_MS + 1]) {
+      expect(() => ConfigSchema({
+        transport: 'stdio',
+        serverName: 'srv',
+        command: 'echo',
+        toolCallTimeoutMs,
+      } as never)).toThrow()
+    }
+  })
+
   it('Config schema rejects an invalid reconnect block', () => {
     // schemastery unions wrap branch errors, so assert the throw only.
     expect(() => ConfigSchema({
@@ -180,6 +206,16 @@ describe('apply (plugin lifecycle)', () => {
     expect(mockSetNotificationHandler).toHaveBeenCalled()
     expect(ctx.tools.get('mcp__srv__remote')).toBeDefined()
     expect(ctx.tools.get('remote')).toBeUndefined()
+  })
+
+  it('rejects programmatic timeout and tool-policy misconfiguration before connecting', async () => {
+    await expect(apply(ctx, { ...stdioConfig, toolCallTimeoutMs: 0 }))
+      .rejects.toThrow('toolCallTimeoutMs must be a positive safe integer')
+    await expect(apply(ctx, {
+      ...stdioConfig,
+      toolPolicy: { typo: true } as never,
+    })).rejects.toThrow('toolPolicy.typo is not a tool policy option')
+    expect(mockConnect).not.toHaveBeenCalled()
   })
 
   it('keeps the Cordis plugin loading until initial discovery publishes its tools', async () => {
@@ -344,6 +380,34 @@ describe('apply (plugin lifecycle)', () => {
 
     expect(ctx.tools.get('mcp__srv__remote')).toBeUndefined()
     expect(ctx.tools.get('mcp__srv__updated')).toBeDefined()
+  })
+
+  it('coalesces a notification burst into one in-flight and one trailing refresh', async () => {
+    await apply(ctx, stdioConfig)
+    const firstRefresh: PromiseWithResolvers<unknown> = Promise.withResolvers()
+    mockListTools
+      .mockImplementationOnce(() => firstRefresh.promise)
+      .mockResolvedValue({
+        tools: [{ name: 'latest', inputSchema: { type: 'object' } }],
+        nextCursor: undefined,
+      })
+    const handler = mockSetNotificationHandler.mock.calls[0]![1] as () => Promise<void>
+
+    const first = handler()
+    await vi.waitFor(() => { expect(mockListTools).toHaveBeenCalledTimes(2) })
+    const second = handler()
+    const third = handler()
+    expect(mockListTools).toHaveBeenCalledTimes(2)
+
+    firstRefresh.resolve({
+      tools: [{ name: 'intermediate', inputSchema: { type: 'object' } }],
+      nextCursor: undefined,
+    })
+    await Promise.all([first, second, third])
+
+    expect(mockListTools).toHaveBeenCalledTimes(3)
+    expect(ctx.tools.get('mcp__srv__intermediate')).toBeUndefined()
+    expect(ctx.tools.get('mcp__srv__latest')).toBeDefined()
   })
 
   it('keeps the previous generation when a re-sync fails', async () => {

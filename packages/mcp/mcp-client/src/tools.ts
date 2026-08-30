@@ -24,6 +24,7 @@ import type { ContentBlock } from '@deepseek-ai/dsh-llm'
 import type { ToolDefinition, ToolExecution, ToolExecutionResult } from '@deepseek-ai/dsh-tools'
 import { assertSupportedJsonSchema } from '@deepseek-ai/dsh-tools'
 import type { JsonSchemaNode, JsonValue } from '@deepseek-ai/dsh-tools'
+import type { ResolvedToolPolicy } from './policy.ts'
 
 /** Resolved options relevant to tool bridging. */
 export interface ToolBridgeOptions {
@@ -31,6 +32,7 @@ export interface ToolBridgeOptions {
   registrationFailure: 'contain' | 'throw'
   serverName: string
   toolCallTimeoutMs: number
+  toolPolicy: ResolvedToolPolicy
 }
 
 /** State for one sync generation: the current set of disposers keyed by public name. */
@@ -148,30 +150,101 @@ export async function syncTools(
 ): Promise<ToolDisposers> {
   // Phase 1: fetch and build the next generation without touching the registry.
   const definitions = new Map<string, ToolDefinition>()
+  const rawNames = new Set<string>()
+  const cursors = new Set<string>()
+  const remainingAllowed = opts.toolPolicy.allow === undefined
+    ? undefined
+    : new Set(opts.toolPolicy.allow)
+  let schemaBytes = 2 // Complete JSON array brackets.
+  let page = 0
   let cursor: string | undefined
-  do {
+  while (remainingAllowed?.size !== 0) {
+    page++
+    if (page > opts.toolPolicy.maxListPages) {
+      throw new Error(
+        `mcp-client(${opts.serverName}): tools/list exceeded toolPolicy.maxListPages (${opts.toolPolicy.maxListPages})`,
+      )
+    }
+    if (cursor !== undefined) {
+      if (cursors.has(cursor)) {
+        throw new Error(`mcp-client(${opts.serverName}): tools/list repeated cursor ${JSON.stringify(cursor)}`)
+      }
+      cursors.add(cursor)
+    }
     const response = await listToolsUncached(client, cursor)
     for (const tool of response.tools) {
-      const publicName = publicToolName(opts.serverName, tool.name)
-      if (definitions.has(publicName)) {
+      if (rawNames.has(tool.name)) {
         throw new Error(
-          `mcp-client(${opts.serverName}): server listed tool "${tool.name}" more than once — invalid tool list`,
+          `mcp-client(${opts.serverName}): server listed tool ${JSON.stringify(tool.name)} more than once — invalid tool list`,
         )
       }
-      definitions.set(publicName, createDefinition(
+      rawNames.add(tool.name)
+      if (opts.toolPolicy.allow !== undefined && !opts.toolPolicy.allow.has(tool.name)) continue
+      if (opts.toolPolicy.deny.has(tool.name)) continue
+      remainingAllowed?.delete(tool.name)
+      if (tool.execution?.taskSupport === 'required') {
+        ctx.logger.warn(`mcp-client(${opts.serverName}): tool ${JSON.stringify(tool.name)} requires unsupported task execution and was not registered`)
+        continue
+      }
+      const publicName = publicToolName(opts.serverName, tool.name)
+      /* v8 ignore next -- duplicate raw names are rejected above; only a SHA-256 prefix collision can reach this guard */
+      if (definitions.has(publicName)) {
+        throw new Error(
+          `mcp-client(${opts.serverName}): public tool name collision at ${JSON.stringify(publicName)}`,
+        )
+      }
+      if (definitions.size >= opts.toolPolicy.maxTools) {
+        throw new Error(
+          `mcp-client(${opts.serverName}): selected tool count exceeds toolPolicy.maxTools (${opts.toolPolicy.maxTools})`,
+        )
+      }
+      const structuredSchema = supportedOutputSchema(tool.outputSchema)
+      const definition = createDefinition(
         client,
         ctx,
         publicName,
         tool.name,
         tool.description ?? '',
         tool.inputSchema,
-        supportedOutputSchema(tool.outputSchema),
-        tool.execution?.taskSupport === 'required',
+        structuredSchema,
+        opts.toolPolicy.parallelSafe.has(tool.name),
         opts,
-      ))
+      )
+      const encodedSchema = JSON.stringify({
+        name: definition.name,
+        description: definition.description,
+        parameters: definition.parameters,
+        output: definition.output.schema,
+      })
+      const nextSchemaBytes = schemaBytes
+        + (definitions.size === 0 ? 0 : 1)
+        + Buffer.byteLength(encodedSchema)
+      if (nextSchemaBytes > opts.toolPolicy.maxSchemaBytes) {
+        throw new Error(
+          `mcp-client(${opts.serverName}): selected tool schemas require ${nextSchemaBytes} UTF-8 bytes, exceeding toolPolicy.maxSchemaBytes (${opts.toolPolicy.maxSchemaBytes})`,
+        )
+      }
+      schemaBytes = nextSchemaBytes
+      definitions.set(publicName, definition)
     }
     cursor = response.nextCursor
-  } while (cursor)
+    if (remainingAllowed?.size === 0) cursor = undefined
+    if (cursor === undefined) break
+  }
+
+  if (remainingAllowed !== undefined && remainingAllowed.size > 0) {
+    throw new Error(
+      `mcp-client(${opts.serverName}): server did not list allowed tools: ${[...remainingAllowed].map(name => JSON.stringify(name)).join(', ')}`,
+    )
+  }
+  const unavailableParallelTools = [...opts.toolPolicy.parallelSafe].filter(
+    name => !rawNames.has(name),
+  )
+  if (unavailableParallelTools.length > 0) {
+    throw new Error(
+      `mcp-client(${opts.serverName}): server did not list parallel-safe tools: ${unavailableParallelTools.map(name => JSON.stringify(name)).join(', ')}`,
+    )
+  }
 
   // Phase 2: swap generations.
   for (const dispose of previous.values()) dispose()
@@ -237,7 +310,7 @@ function supportedOutputSchema(candidate: unknown): JsonSchemaNode | undefined {
  * @param description - model-facing tool description.
  * @param parameters - MCP input schema.
  * @param structuredSchema - supported structured-output schema, when advertised.
- * @param taskRequired - whether this MCP tool requires unsupported task execution.
+ * @param parallelSafe - whether deployment policy permits overlapping sibling calls.
  * @param opts - bridge timeout and namespace options.
  * @returns a complete ToolRuntime definition.
  */
@@ -249,7 +322,7 @@ function createDefinition(
   description: string,
   parameters: Record<string, unknown>,
   structuredSchema: JsonSchemaNode | undefined,
-  taskRequired: boolean,
+  parallelSafe: boolean,
   opts: ToolBridgeOptions,
 ): ToolDefinition {
   const projections = new WeakMap<ToolExecution, PreparedProjection>()
@@ -258,7 +331,8 @@ function createDefinition(
     description,
     parameters,
     output: createOutput(rawName, structuredSchema),
-    execute: createExecutor(client, ctx, rawName, taskRequired, opts, projections),
+    execute: createExecutor(client, ctx, rawName, opts, projections),
+    ...parallelSafe ? { isConcurrencySafe: () => true } : {},
     finalizeContent(exec: Readonly<ToolExecution>, result: Readonly<ToolExecutionResult>) {
       const projection = projections.get(exec)
       if (projection === undefined) return undefined
@@ -304,19 +378,15 @@ function createExecutor(
   client: Client,
   ctx: Context,
   rawName: string,
-  taskRequired: boolean,
   opts: ToolBridgeOptions,
   projections: WeakMap<ToolExecution, PreparedProjection>,
 ): ToolDefinition['execute'] {
   return async (args: unknown, exec: ToolExecution) => {
-    if (taskRequired) {
-      throw new Error(`Tool "${rawName}" requires task-based execution, which this bridge does not support`)
-    }
     // The agent loop passes `JSON.parse(model_arguments)` which is usually an
     // object, but can be any JSON value if the model misbehaves (outputs a bare
     // string/number/null). Fallback to {} lets the MCP server produce a
     // specific "missing required param" error the model can learn from.
-    const argsObj = (typeof args === 'object' && args !== null ? args : {}) as Record<string, unknown>
+    const argsObj = (typeof args === 'object' && args !== null && !Array.isArray(args) ? args : {}) as Record<string, unknown>
     const result = await callToolUncached(client, rawName, argsObj, exec, opts)
 
     // The SDK may return a legacy `toolResult` shape; normalize to content array.

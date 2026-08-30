@@ -12,6 +12,7 @@ import ToolRuntime, { type JsonValue } from '@deepseek-ai/dsh-tools'
 import type { PostToolDecision } from '@deepseek-ai/dsh-tools'
 import { publicToolName, syncTools, type ToolBridgeOptions } from '@deepseek-ai/dsh-mcp-client/src/tools.ts'
 import { createTransport } from '@deepseek-ai/dsh-mcp-client/src/transport.ts'
+import { resolveToolPolicy } from '@deepseek-ai/dsh-mcp-client/src/policy.ts'
 import type { Config } from '@deepseek-ai/dsh-mcp-client'
 
 const testToolSignal = new AbortController().signal
@@ -147,6 +148,11 @@ const defaultOpts: ToolBridgeOptions = {
   registrationFailure: 'contain',
   serverName: 'srv',
   toolCallTimeoutMs: 60_000,
+  toolPolicy: resolveToolPolicy(undefined, 'test.toolPolicy'),
+}
+
+function optsWithPolicy(config: Parameters<typeof resolveToolPolicy>[0]): ToolBridgeOptions {
+  return { ...defaultOpts, toolPolicy: resolveToolPolicy(config, 'test.toolPolicy') }
 }
 
 // ---- Tests ----
@@ -306,6 +312,177 @@ describe('syncTools', () => {
     expect(disposers.size).toBe(2)
     expect(ctx.tools.get('mcp__srv__page1')).toBeDefined()
     expect(ctx.tools.get('mcp__srv__page2')).toBeDefined()
+  })
+
+  it('registers only allowed tools and stops after the allow list is complete', async () => {
+    const client = createMockClient([])
+    client.listTools
+      .mockResolvedValueOnce({
+        tools: [
+          { name: 'wanted', inputSchema: { type: 'object' } },
+          { name: 'unselected', inputSchema: { type: 'object' } },
+          { name: 'extra', inputSchema: { type: 'object' } },
+        ],
+        nextCursor: 'unneeded-page',
+      })
+
+    const disposers = await syncTools(client as never, ctx, optsWithPolicy({
+      allow: ['wanted'],
+    }), new Map())
+
+    expect(disposers.size).toBe(1)
+    expect(ctx.tools.get('mcp__srv__wanted')).toBeDefined()
+    expect(ctx.tools.get('mcp__srv__unselected')).toBeUndefined()
+    expect(ctx.tools.get('mcp__srv__extra')).toBeUndefined()
+    expect(client.listTools).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not register denied tools', async () => {
+    const client = createMockClient([
+      { name: 'read', inputSchema: { type: 'object' } },
+      { name: 'delete', inputSchema: { type: 'object' } },
+    ])
+
+    const disposers = await syncTools(
+      client as never,
+      ctx,
+      optsWithPolicy({ deny: ['delete'] }),
+      new Map(),
+    )
+
+    expect(disposers.size).toBe(1)
+    expect(ctx.tools.get('mcp__srv__read')).toBeDefined()
+    expect(ctx.tools.get('mcp__srv__delete')).toBeUndefined()
+  })
+
+  it('registers no tools or lists pages for an empty allow list', async () => {
+    const client = createMockClient([{ name: 'unused', inputSchema: { type: 'object' } }])
+
+    const disposers = await syncTools(
+      client as never,
+      ctx,
+      optsWithPolicy({ allow: [] }),
+      new Map(),
+    )
+
+    expect(disposers.size).toBe(0)
+    expect(client.listTools).not.toHaveBeenCalled()
+  })
+
+  it('fails when an allowed raw name is unavailable', async () => {
+    const client = createMockClient([{ name: 'other', inputSchema: { type: 'object' } }])
+
+    await expect(syncTools(
+      client as never,
+      ctx,
+      optsWithPolicy({ allow: ['missing'] }),
+      new Map(),
+    )).rejects.toThrow('server did not list allowed tools: "missing"')
+  })
+
+  it('enforces the selected tool-count bound before swapping generations', async () => {
+    const stableClient = createMockClient([{ name: 'stable', inputSchema: { type: 'object' } }])
+    const previous = await syncTools(stableClient as never, ctx, defaultOpts, new Map())
+    const oversized = createMockClient([
+      { name: 'one', inputSchema: { type: 'object' } },
+      { name: 'two', inputSchema: { type: 'object' } },
+    ])
+
+    await expect(syncTools(
+      oversized as never,
+      ctx,
+      optsWithPolicy({ maxTools: 1 }),
+      previous,
+    )).rejects.toThrow('selected tool count exceeds toolPolicy.maxTools (1)')
+
+    expect(ctx.tools.get('mcp__srv__stable')).toBeDefined()
+    expect(ctx.tools.get('mcp__srv__one')).toBeUndefined()
+  })
+
+  it('enforces the complete selected schema byte bound exactly in UTF-8', async () => {
+    const client = createMockClient([{
+      name: 'unicode',
+      description: 'résumé 🔎',
+      inputSchema: { type: 'object', properties: { query: { type: 'string' } } },
+    }])
+    const initial = await syncTools(client as never, ctx, defaultOpts, new Map())
+    const definition = ctx.tools.get('mcp__srv__unicode')
+    if (definition === undefined) throw new Error('expected the test tool to be registered')
+    const exactBytes = 2 + Buffer.byteLength(JSON.stringify({
+      name: definition.name,
+      description: definition.description,
+      parameters: definition.parameters,
+      output: definition.output.schema,
+    }))
+    for (const dispose of initial.values()) dispose()
+
+    const exact = await syncTools(
+      client as never,
+      ctx,
+      optsWithPolicy({ maxSchemaBytes: exactBytes }),
+      new Map(),
+    )
+    expect(exact.size).toBe(1)
+    for (const dispose of exact.values()) dispose()
+
+    await expect(syncTools(
+      client as never,
+      ctx,
+      optsWithPolicy({ maxSchemaBytes: exactBytes - 1 }),
+      new Map(),
+    )).rejects.toThrow(`exceeding toolPolicy.maxSchemaBytes (${exactBytes - 1})`)
+  })
+
+  it('bounds pagination and rejects repeated cursors', async () => {
+    const tooManyPages = createMockClient([])
+    tooManyPages.listTools.mockResolvedValue({ tools: [], nextCursor: 'more' })
+    await expect(syncTools(
+      tooManyPages as never,
+      ctx,
+      optsWithPolicy({ maxListPages: 1 }),
+      new Map(),
+    )).rejects.toThrow('tools/list exceeded toolPolicy.maxListPages (1)')
+    expect(tooManyPages.listTools).toHaveBeenCalledTimes(1)
+
+    const repeated = createMockClient([])
+    repeated.listTools.mockResolvedValue({ tools: [], nextCursor: 'same' })
+    await expect(syncTools(repeated as never, ctx, defaultOpts, new Map()))
+      .rejects.toThrow('tools/list repeated cursor "same"')
+    expect(repeated.listTools).toHaveBeenCalledTimes(2)
+  })
+
+  it('declares only configured tools parallel-safe and rejects unavailable declarations', async () => {
+    const client = createMockClient([
+      { name: 'read', inputSchema: { type: 'object' } },
+      { name: 'write', inputSchema: { type: 'object' } },
+    ])
+    await syncTools(
+      client as never,
+      ctx,
+      optsWithPolicy({ parallelSafe: ['read'] }),
+      new Map(),
+    )
+
+    expect(ctx.tools.executionMode({
+      signal: testToolSignal,
+      callId: ToolCallId('read-mode'),
+      name: 'mcp__srv__read',
+      arguments: {},
+    })).toEqual({ kind: 'parallel' })
+    expect(ctx.tools.executionMode({
+      signal: testToolSignal,
+      callId: ToolCallId('write-mode'),
+      name: 'mcp__srv__write',
+      arguments: {},
+    })).toEqual({ kind: 'exclusive' })
+
+    const missing = createMockClient([{ name: 'read', inputSchema: { type: 'object' } }])
+    await expect(syncTools(
+      missing as never,
+      ctx,
+      optsWithPolicy({ parallelSafe: ['absent'] }),
+      new Map(),
+    )).rejects.toThrow('server did not list parallel-safe tools: "absent"')
   })
 
   it('owns output validation independently of the SDK per-page cache', async () => {
@@ -844,19 +1021,18 @@ describe('tool execution', () => {
     expect('value' in result).toBe(false)
   })
 
-  it('rejects tools that require task-based execution', async () => {
+  it('does not advertise tools that require task-based execution', async () => {
     const client = createMockClient([
       { name: 'task-only', inputSchema: { type: 'object' }, execution: { taskSupport: 'required' } },
     ])
+    const warnings: string[] = []
+    ctx.logger.warn = ((message: unknown) => { warnings.push(String(message)) }) as typeof ctx.logger.warn
 
-    await syncTools(client as never, ctx, defaultOpts, new Map())
-    const result = await ctx.tools.execute({
-      signal: testToolSignal,
-      callId: ToolCallId('task-only'), name: 'mcp__srv__task-only', arguments: {},
-    })
+    const disposers = await syncTools(client as never, ctx, defaultOpts, new Map())
 
-    expect(result.isError).toBe(true)
-    expect(result.error?.message).toContain('requires task-based execution')
+    expect(disposers.size).toBe(0)
+    expect(ctx.tools.get('mcp__srv__task-only')).toBeUndefined()
+    expect(warnings).toContain('mcp-client(srv): tool "task-only" requires unsupported task execution and was not registered')
     expect(client.callTool).not.toHaveBeenCalled()
   })
 
@@ -1248,6 +1424,22 @@ describe('tool execution — non-object args fallback', () => {
 
     expect(client.callTool).toHaveBeenCalledWith(
       { name: 'coerce2', arguments: {} },
+      undefined,
+      expect.anything(),
+    )
+  })
+
+  it('coerces array args to empty object for callTool', async () => {
+    const client = createMockClient(
+      [{ name: 'coerce3', inputSchema: { type: 'object' } }],
+      { content: [{ type: 'text', text: 'ok' }] },
+    )
+
+    await syncTools(client as never, ctx, defaultOpts, new Map())
+    await ctx.tools.execute({ signal: testToolSignal, callId: ToolCallId('c1'), name: 'mcp__srv__coerce3', arguments: ['bad'] })
+
+    expect(client.callTool).toHaveBeenCalledWith(
+      { name: 'coerce3', arguments: {} },
       undefined,
       expect.anything(),
     )

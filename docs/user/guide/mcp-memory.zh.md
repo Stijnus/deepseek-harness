@@ -8,7 +8,7 @@
 
 ## DSH 负责什么
 
-DSH 解析选中的 Cordis overlay，启动已配置的 stdio 命令或连接已配置的 Streamable HTTP URL，发现 MCP 工具，并以 `mcp__<serverName>__<tool>` 的形式公开这些工具。DSH **不负责** 下载服务器、初始化其数据库、选择模型或 embedding 提供方、创建云端账户、迁移提供方数据，也不监管独立的 HTTP 服务。对于 stdio，通用客户端会随 DSH 插件生命周期启动和停止子进程；对于 HTTP，上游服务必须已经运行。
+DSH 解析选中的 Cordis overlay，启动已配置的 stdio 命令或连接已配置的 Streamable HTTP URL，在有界目录默认值下发现 MCP 工具，并以 `mcp__<serverName>__<tool>` 的形式公开已准入工具。DSH **不负责** 下载服务器、初始化其数据库、选择模型或 embedding 提供方、创建云端账户、迁移提供方数据，也不监管独立的 HTTP 服务。对于 stdio，通用客户端会随 DSH 插件生命周期启动和停止子进程；对于 HTTP，上游服务必须已经运行。
 
 stdio 桥接器在启动子进程前会主动移除环境中名称通常表示凭据的变量和所有 `DSH_*` 变量；其余环境变量仍会继承。每份示例仅添加其基线所需的覆盖项。如果某个可选的上游功能还需要其他密钥，请将该变量添加到配置项的 `config.env`，不要把密钥直接写进 YAML。
 
@@ -79,7 +79,9 @@ Engram 负责存储和项目选择：它默认使用 `~/.engram`，从 DSH 工�
 2. 在同一个仍在运行的 Host 中创建 DSH 会话 B。不要复制会话 A 的对话。提出：`What is my validation drink? Check memory.`。确认模型调用了提供方的搜索或召回工具，并返回该值。
 3. 继续在会话 B 中提出：`Use that preference to suggest one drink for the meeting.`。确认回答使用了召回的值。
 
-必须新建 DSH 会话，但不需要重启 Host。MCP 子进程崩溃后会触发带退避的自动重连与工具重新同步；停机期间工具仍保持列出，调用只在停机期间失败；重连预算耗尽后工具会被注销，重连停止，直到重新加载或重启。初始发现过程是异步的，因此发送第一条验证提示词前，请等待提供方的 `mcp__...` 工具出现。
+必须新建 DSH 会话，但不需要重启 Host。MCP 子进程崩溃后会触发带退避的自动重连与工具重新同步；停机期间工具仍保持列出，调用只在停机期间失败；重连预算耗尽后工具会被注销，重连停止，直到重新加载或重启。初始发现会在插件激活前完成；发送第一条验证提示词前，请确认提供方的 `mcp__...` 工具已经出现。
+
+如果提供方声明的工具多于该 Agent 所需，请复制 overlay，并把 `toolPolicy.allow` 设为仅包含其原始写入与搜索或召回名称。这会减少每次模型请求中的工具定义 token。只有当提供方明确说明重叠调用不会通过共享状态产生竞态时，才把只读原始名称加入 `toolPolicy.parallelSafe`。
 
 ## 接入其他 MCP 服务器
 
@@ -96,6 +98,9 @@ Engram 负责存储和项目选择：它默认使用 `~/.engram`，从 DSH 工�
         args: []
         env: {}
         cwd: !!js process.cwd()
+        toolPolicy:
+          allow: [remember, recall]
+          parallelSafe: [recall]
 ```
 
-对于远程服务器，请改用 `transport: streamable-http`、`url` 和 `headers`。提供方专属的安装、身份、认证、模型、embedding、持久化和许可仍由提供方负责。
+请把示例策略名称替换为服务器实际声明的原始名称；allowlist 名称缺失时发现会失败，而不是静默改变工具集。对于远程服务器，请改用 `transport: streamable-http`、`url` 和 `headers`。提供方专属的安装、身份、认证、模型、embedding、持久化和许可仍由提供方负责。

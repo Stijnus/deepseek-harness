@@ -59,7 +59,7 @@ Before merge, manual evidence for every pinned provider must separately show:
 2. Fresh DSH session B, under the same provider storage scope, calls search or recall and returns that value without session A's transcript.
 3. Session B uses the recalled value in a subsequent answer.
 
-"Fresh session" means a new DSH session in the same Host. No Host restart is required. The generic MCP client discovers asynchronously and has no automatic reconnect after a child or HTTP transport closes; validation waits for tools before the first turn and uses HMR or a Host restart only after a crash.
+"Fresh session" means a new DSH session in the same Host. No Host restart is required. The generic MCP client publishes initial discovery before plugin activation and reconnects a crashed stdio child with bounded backoff; validation confirms tools before the first turn and uses HMR or a Host restart only after the reconnect budget is exhausted.
 
 ## Alternatives considered
 
@@ -73,6 +73,6 @@ Before merge, manual evidence for every pinned provider must separately show:
 
 ## Consequences
 
-Selecting a file gives the model the provider's complete discovered MCP tool surface, with schema/token cost determined by that provider. Removing `--config` removes the memory server. Users accept each upstream license, data policy, cloud cost, and operational model directly.
+Selecting a file considers the provider's complete discovered MCP tool surface under the generic client's bounded catalog defaults, with schema/token cost determined by the admitted definitions. Users can copy an overlay and add `toolPolicy.allow` to retain only the raw write and recall tools their Agent needs. Removing `--config` removes the memory server. Users accept each upstream license, data policy, cloud cost, and operational model directly.
 
 The earlier vendor-specific change is superseded by this generic path. Future provider drift is handled by updating and revalidating a small example pin rather than adding runtime branches to DSH.

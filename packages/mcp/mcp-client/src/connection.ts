@@ -23,6 +23,7 @@ import { createTransport } from './transport.ts'
 import { syncTools } from './tools.ts'
 import type { ToolBridgeOptions, ToolDisposers } from './tools.ts'
 import type { Config } from './index.ts'
+import type { ResolvedToolPolicy } from './policy.ts'
 
 /** Automatic reconnect policy for one MCP server connection. */
 export interface ReconnectConfig {
@@ -118,14 +119,23 @@ export interface ConnectionHandle {
  * @param ctx - Cordis context providing the `tools` registry and logger.
  * @param config - Resolved plugin config selecting the transport and server identity.
  * @param policy - Resolved reconnect policy from {@link resolveReconnectPolicy}.
+ * @param toolPolicy - Resolved tool admission and execution policy.
+ * @param toolCallTimeoutMs - Validated timeout applied to each `tools/call` request.
  * @returns Handle with a `ready` promise for startup-await and a `dispose` for teardown.
  */
-export function startConnection(ctx: Context, config: Config, policy: ResolvedReconnectPolicy): ConnectionHandle {
+export function startConnection(
+  ctx: Context,
+  config: Config,
+  policy: ResolvedReconnectPolicy,
+  toolPolicy: ResolvedToolPolicy,
+  toolCallTimeoutMs: number,
+): ConnectionHandle {
   const label = `mcp-client(${config.serverName})`
   const opts: ToolBridgeOptions = {
     registrationFailure: 'contain',
     serverName: config.serverName,
-    toolCallTimeoutMs: config.toolCallTimeoutMs,
+    toolCallTimeoutMs,
+    toolPolicy,
   }
   // The initial sync uses 'throw' when failOnStartupError is configured, so
   // a registration conflict propagates to the startup-await path. Re-syncs
@@ -253,19 +263,39 @@ export function startConnection(ctx: Context, config: Config, policy: ResolvedRe
       if (attemptSettled) generationDown(generation)
     }
     // Registered before connect so a list change during the initial sync is
-    // queued behind it rather than dropped.
+    // queued behind it rather than dropped. At most one trailing refresh is
+    // pending at a time because each refresh lists the complete generation.
+    let notificationSync: Promise<void> | undefined
+    let notificationVersion = 0
     generation.setNotificationHandler(
       ToolListChangedNotificationSchema,
       async () => {
         if (!isCurrent(generation)) return
-        ctx.logger.info(`${label}: tool list changed, re-syncing`)
-        try {
-          await enqueueSync(generation)
-        } catch (error) {
-          // Fetch-phase failure: the previous generation is still registered
-          // and `disposers` still owns it — keep serving the last good list.
-          if (!disposed) ctx.logger.error(`${label}: tool re-sync failed: ${String(error)}`)
+        notificationVersion += 1
+        if (notificationSync !== undefined) {
+          await notificationSync
+          return
         }
+
+        const refresh = async (): Promise<void> => {
+          let refreshedVersion: number
+          do {
+            refreshedVersion = notificationVersion
+            ctx.logger.info(`${label}: tool list changed, re-syncing`)
+            try {
+              await enqueueSync(generation)
+            } catch (error) {
+              // Fetch-phase failure: the previous generation is still registered
+              // and `disposers` still owns it — keep serving the last good list.
+              if (!disposed) ctx.logger.error(`${label}: tool re-sync failed: ${String(error)}`)
+            }
+          } while (refreshedVersion !== notificationVersion && isCurrent(generation))
+        }
+
+        notificationSync = refresh().finally(() => {
+          notificationSync = undefined
+        })
+        await notificationSync
       },
     )
     try {

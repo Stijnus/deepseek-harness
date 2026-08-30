@@ -1466,6 +1466,8 @@ export interface StdioConfig {
   cwd: string
   /** Per-tool-call timeout in milliseconds. */
   toolCallTimeoutMs: number
+  /** Raw-name selection, catalog bounds, and explicit parallel-call declarations. */
+  toolPolicy?: ToolPolicyConfig
   /** Fail plugin activation when the initial connection or tool synchronization fails. */
   failOnStartupError: boolean
   /** Automatic reconnect policy after a lost connection; omission uses the defaults. */
@@ -1488,10 +1490,28 @@ export interface StreamableHttpConfig {
   headers: Record<string, string>
   /** Per-tool-call timeout in milliseconds. */
   toolCallTimeoutMs: number
+  /** Raw-name selection, catalog bounds, and explicit parallel-call declarations. */
+  toolPolicy?: ToolPolicyConfig
   /** Fail plugin activation when the initial connection or tool synchronization fails. */
   failOnStartupError: boolean
   /** Automatic reconnect policy after a lost connection; omission uses the defaults. */
   reconnect?: ReconnectConfig
+}
+
+/** Optional raw-name selection, catalog bounds, and parallel-call declarations. */
+export interface ToolPolicyConfig {
+  /** Register only these raw MCP tool names; omission considers every advertised tool. */
+  allow?: string[]
+  /** Do not register these raw MCP tool names. */
+  deny?: string[]
+  /** Raw MCP tool names whose calls may overlap with parallel-safe sibling calls. */
+  parallelSafe?: string[]
+  /** Maximum selected and supported tools in one synchronized generation. */
+  maxTools?: number
+  /** Maximum UTF-8 bytes in the selected tools' complete model-facing schema array. */
+  maxSchemaBytes?: number
+  /** Maximum `tools/list` pages drained by one synchronization. */
+  maxListPages?: number
 }
 
 /** Automatic reconnect policy for one MCP server connection. */
@@ -1507,7 +1527,7 @@ export interface ReconnectConfig {
 }
 ```
 
-Source: [`packages/mcp/mcp-client/src/index.ts:98`](../packages/mcp/mcp-client/src/index.ts)
+Source: [`packages/mcp/mcp-client/src/index.ts:105`](../packages/mcp/mcp-client/src/index.ts)
 
 <a id="deepseek-aidsh-message-feedback"></a>
 

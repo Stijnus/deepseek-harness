@@ -60,6 +60,7 @@ vi.mock('@modelcontextprotocol/sdk/client/streamableHttp.js', () => ({
 // mocked SDK even through a static import.
 import { apply } from '@deepseek-ai/dsh-mcp-client/src/index.ts'
 import { RECONNECT_DEFAULTS, resolveReconnectPolicy, startConnection } from '@deepseek-ai/dsh-mcp-client/src/connection.ts'
+import { resolveToolPolicy } from '@deepseek-ai/dsh-mcp-client/src/policy.ts'
 
 // ---- Helpers ----
 
@@ -262,7 +263,14 @@ describe('reconnect supervisor', () => {
     const { warns } = captureLogs(ctx)
     const gate: PromiseWithResolvers<void> = Promise.withResolvers()
     mockConnect.mockImplementation(() => gate.promise)
-    const handle = startConnection(ctx, stdioConfig(), resolveReconnectPolicy(undefined, 'reconnect'))
+    const config = stdioConfig()
+    const handle = startConnection(
+      ctx,
+      config,
+      resolveReconnectPolicy(undefined, 'reconnect'),
+      resolveToolPolicy(undefined, 'toolPolicy'),
+      config.toolCallTimeoutMs,
+    )
     await vi.waitFor(() => { expect(instances).toHaveLength(1) })
 
     const disposing = handle.dispose()
@@ -281,7 +289,14 @@ describe('reconnect supervisor', () => {
       const gate: PromiseWithResolvers<void> = Promise.withResolvers()
       mockConnect.mockImplementation(() => gate.promise)
       mockClose.mockResolvedValue(undefined)
-      const handle = startConnection(ctx, stdioConfig(), resolveReconnectPolicy(undefined, 'reconnect'))
+      const config = stdioConfig()
+      const handle = startConnection(
+        ctx,
+        config,
+        resolveReconnectPolicy(undefined, 'reconnect'),
+        resolveToolPolicy(undefined, 'toolPolicy'),
+        config.toolCallTimeoutMs,
+      )
       await vi.advanceTimersByTimeAsync(0)
 
       const disposing = handle.dispose()
