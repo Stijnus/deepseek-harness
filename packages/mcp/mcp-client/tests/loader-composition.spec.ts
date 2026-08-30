@@ -118,21 +118,24 @@ describe('dsh-mcp-client through a real Loader composition', () => {
       arguments: {},
     })).toEqual({ kind: 'exclusive' })
 
-    const result = await ctx.tools.get('mcp__fixture__add')!.execute!(
-      { a: 2, b: 3 },
-      { signal: testToolSignal },
-    )
+    const result = await ctx.tools.execute({
+      signal: testToolSignal,
+      callId: ToolCallId('loader-add-result'),
+      name: 'mcp__fixture__add',
+      arguments: { a: 2, b: 3 },
+    })
     expect(JSON.stringify(result)).toContain('5')
   }, 30_000)
 
   it('rejects activation through the Loader when the allowlist names an unadvertised tool', async () => {
-    const ctx = await mountLoader(compositionRows([
+    // failOnStartupError makes the mcp-client fiber throw during entry
+    // application, so the Loader rejects at create time — assert on the
+    // mountLoader call itself rather than a later loader.await().
+    await expect(mountLoader(compositionRows([
       '    failOnStartupError: true',
       '    toolPolicy:',
       '      allow:',
       '        - ghost',
-    ]))
-    await expect(ctx.loader.await()).rejects.toThrow(/mcp-client\(fixture\): initial connection or tool synchronization failed/)
-    context = ctx
+    ]))).rejects.toThrow(/mcp-client\(fixture\): initial connection or tool synchronization failed/)
   }, 30_000)
 })
