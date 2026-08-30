@@ -1,6 +1,5 @@
 /** Host half of DS Kanban: register only the plugin-owned settings namespace. */
 import type { Context } from '@deepseek-ai/cordis'
-import { settingsNamespace } from '@deepseek-ai/dsh-settings'
 import { KanbanSettingsSchema } from './settings-schema.ts'
 import { SETTINGS_NAMESPACE } from './settings.ts'
 
@@ -15,7 +14,7 @@ export const inject: string[] = []
  */
 export function apply(ctx: Context): void {
   ctx.inject(['settings'], (settingsCtx) => {
-    settingsCtx.settings.register(settingsNamespace(SETTINGS_NAMESPACE), KanbanSettingsSchema)
+    settingsCtx.settings.register(SETTINGS_NAMESPACE, KanbanSettingsSchema)
   })
 }
 
