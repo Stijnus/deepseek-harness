@@ -100,6 +100,7 @@ export function AccountSyncSection({ t, controller, useSnapshot }: AccountSyncPr
   const [credentials, setCredentials] = useState<ReadonlySet<string>>(new Set())
   const [conflicts, setConflicts] = useState<Readonly<Record<string, 'local' | 'remote'>>>({})
   const status = view.status
+  const plan = view.plan
   const toggle = (set: Dispatch<SetStateAction<ReadonlySet<string>>>, key: string) => {
     set((old) => {
       const next = new Set(old)
@@ -236,14 +237,14 @@ export function AccountSyncSection({ t, controller, useSnapshot }: AccountSyncPr
           </section>
           <section className={css.card}>
             <h3>{t('restore')}</h3>
-            {view.plan === undefined ? (
+            {plan === undefined ? (
               <p>{t('noRestore')}</p>
             ) : (
               <>
-                {view.plan.plugins.length > 0 && (
+                {plan.plugins.length > 0 && (
                   <>
                     <h4>{t('plugins')}</h4>
-                    {view.plan.plugins.map((action) => {
+                    {plan.plugins.map((action) => {
                       const source = action.plugin.source
                       const id = `${action.profileId}:${action.plugin.name}`
                       const needsScriptApproval = action.requiresScripts && source.kind !== 'private-bundle'
@@ -293,10 +294,10 @@ export function AccountSyncSection({ t, controller, useSnapshot }: AccountSyncPr
                     })}
                   </>
                 )}
-                {view.plan.credentials.length > 0 && (
+                {plan.credentials.length > 0 && (
                   <>
                     <h4>{t('credentials')}</h4>
-                    {view.plan.credentials.map(secret => (
+                    {plan.credentials.map(secret => (
                       <label className={css.review} key={secret.key}>
                         <input
                           type="checkbox"
@@ -315,10 +316,10 @@ export function AccountSyncSection({ t, controller, useSnapshot }: AccountSyncPr
                     ))}
                   </>
                 )}
-                {view.plan.conflicts.length > 0 && (
+                {plan.conflicts.length > 0 && (
                   <>
                     <h4>{t('conflicts')}</h4>
-                    {view.plan.conflicts.map(conflict => (
+                    {plan.conflicts.map(conflict => (
                       <div className={css.review} key={conflict.id}>
                         <span>
                           {conflict.category}: {conflict.key} · {conflict.sourceDeviceId}
@@ -352,10 +353,10 @@ export function AccountSyncSection({ t, controller, useSnapshot }: AccountSyncPr
                   </>
                 )}
                 <button className={css.button}
-                  disabled={view.busy || view.plan.conflicts.some(conflict => conflicts[conflict.id] === undefined)}
+                  disabled={view.busy || plan.conflicts.some(conflict => conflicts[conflict.id] === undefined)}
                   onClick={() =>
                     void controller.apply({
-                      revision: view.plan?.revision ?? 0,
+                      revision: plan.revision,
                       pluginIds: [...plugins],
                       credentialKeys: [...credentials],
                       allowLifecycleScriptsFor: [...lifecycleScripts],
