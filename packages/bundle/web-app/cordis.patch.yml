@@ -91,6 +91,9 @@
     - id: settings-controller
       name: '@deepseek-ai/dsh-api-settings-controller'
 
+    - id: sync-controller
+      name: '@deepseek-ai/dsh-api-sync-controller'
+
     # Workspace commands and reconnect-safe projection over Typert Remote.
     - id: workspace-controller
       name: '@deepseek-ai/dsh-api-workspace-controller'
@@ -195,6 +198,9 @@
 
     - id: ui-settings-models
       name: '@deepseek-ai/dsh-client-ui-settings-models'
+
+    - id: ui-settings-sync
+      name: '@deepseek-ai/dsh-client-ui-settings-sync'
 
     - id: ui-settings-plugin-inventory
       name: '@deepseek-ai/dsh-client-ui-settings-plugin-inventory'

@@ -74,6 +74,42 @@ function boardProps(
   } as unknown as KanbanBoardProps
 }
 
+describe('card context progress bar', () => {
+  const cardWithContext = (id: string, contextPercent?: number): BoardCard => ({
+    id, title: id, column: 'running', archived: false, running: true, waiting: false,
+    updatedAt: Date.now(), blank: false, subagents: 0,
+    ...(contextPercent === undefined ? {} : { contextPercent }),
+  })
+  const props = {
+    t: (key: string) => key,
+    openTask: vi.fn(),
+    copyTaskId: vi.fn(),
+    cancelTask: vi.fn(),
+    archiveTask: vi.fn(),
+    actions: { setError: vi.fn() },
+  } as unknown as KanbanBoardProps
+
+  it('renders a color-tone bar from context usage with screen-reader progress values', () => {
+    const view = render(<TaskCard card={cardWithContext('low', 40)} settings={DEFAULT_SETTINGS} props={props} />)
+    const bar = view.getByRole('progressbar')
+    expect(bar.getAttribute('aria-valuenow')).toBe('40')
+    expect(bar.getAttribute('aria-valuemax')).toBe('100')
+    expect(bar.querySelector('span')?.getAttribute('data-tone')).toBe('ok')
+  })
+
+  it('escalates the bar tone at and beyond the configured warning threshold', () => {
+    const warn = render(<TaskCard card={cardWithContext('warn', DEFAULT_SETTINGS.contextWarningPercent)} settings={DEFAULT_SETTINGS} props={props} />)
+    expect(within(warn.container).getByRole('progressbar').querySelector('span')?.getAttribute('data-tone')).toBe('warn')
+    const critical = render(<TaskCard card={cardWithContext('full', 100)} settings={DEFAULT_SETTINGS} props={props} />)
+    expect(within(critical.container).getByRole('progressbar').querySelector('span')?.getAttribute('data-tone')).toBe('critical')
+  })
+
+  it('omits the bar when the card has no context projection', () => {
+    const view = render(<TaskCard card={cardWithContext('none')} settings={DEFAULT_SETTINGS} props={props} />)
+    expect(view.queryByRole('progressbar')).toBeNull()
+  })
+})
+
 describe('board close paths', () => {
   it('focuses the back control on open and closes via document Escape back to the sidebar action', () => {
     const close = vi.fn()

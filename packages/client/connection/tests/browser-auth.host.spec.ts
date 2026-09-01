@@ -163,7 +163,8 @@ describe('BrowserAuth', () => {
       })
       expect(denied.state.body).toBe(candidate.method === 'HEAD'
         ? undefined
-        : 'dsh web authentication required; reopen the URL printed by dsh web.\n')
+        : 'dsh web authentication required; reopen the URL printed by dsh web.\n'
+          + 'This local browser check is separate from Account & Sync and does not sign you out of Supabase.\n')
     }
   })
 

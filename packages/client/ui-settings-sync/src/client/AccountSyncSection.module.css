@@ -1,0 +1,449 @@
+.section {
+  display: grid;
+  gap: 16px;
+  max-width: 720px;
+  color: var(--dsw-alias-label-primary);
+}
+
+.section h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.intro {
+  margin: 0;
+  font-size: 13px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.card {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 12px;
+  background: var(--dsw-alias-bg-layer-1);
+}
+
+.authCard {
+  position: relative;
+  gap: 0;
+  overflow: hidden;
+  padding: 24px;
+  box-shadow: 0 14px 36px color-mix(in srgb, var(--dsw-alias-label-primary) 8%, transparent);
+}
+
+.authCard::before {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 38%;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    var(--dsw-alias-brand-primary-new-colorprimary-new-color),
+    transparent
+  );
+  content: '';
+  opacity: .72;
+  transform: translateX(-125%);
+  animation: trustSweep 7s cubic-bezier(.22, 1, .36, 1) infinite;
+}
+
+.eyebrow {
+  margin: 0;
+  color: var(--dsw-alias-brand-primary-new-colorprimary-new-color);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+}
+
+.card .authTitle {
+  margin: 7px 0 0;
+  color: var(--dsw-alias-label-primary);
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -.02em;
+  text-transform: none;
+}
+
+.authDescription {
+  max-width: 580px;
+  margin: 7px 0 20px;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 13px;
+}
+
+.benefits {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
+.benefit {
+  display: grid;
+  grid-template-rows: auto auto 1fr;
+  gap: 3px;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 9px;
+  background: var(--dsw-alias-bg-layer-2);
+}
+
+.benefit strong {
+  color: var(--dsw-alias-label-primary);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.benefit span {
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 10px;
+  line-height: 1.35;
+}
+
+.checkIcon {
+  width: 15px;
+  height: 15px;
+  margin-bottom: 2px;
+  color: var(--dsw-alias-state-success-primary, var(--dsw-alias-brand-primary-new-colorprimary-new-color));
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+
+.githubButton {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 14px;
+  border: 1px solid var(--dsw-alias-button-primary-fill);
+  border-radius: 9px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  background: var(--dsw-alias-button-primary-fill);
+  color: var(--dsw-alias-label-primary-foreground);
+  cursor: pointer;
+  transition: filter 140ms ease, transform 140ms cubic-bezier(.22, 1, .36, 1);
+}
+
+.githubButton:hover:not(:disabled) {
+  filter: brightness(.9);
+  transform: translateY(-1px);
+}
+
+.githubButton:focus-visible {
+  outline: 2px solid var(--dsw-alias-brand-primary-new-colorprimary-new-color);
+  outline-offset: 2px;
+}
+
+.githubButton:disabled {
+  opacity: .5;
+  cursor: default;
+}
+
+.githubIcon {
+  width: 17px;
+  height: 17px;
+  fill: currentColor;
+}
+
+.githubNote {
+  margin: 7px 0 0;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 11px;
+  text-align: center;
+}
+
+.divider {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin: 18px 0 12px;
+  color: var(--dsw-alias-label-dimmed);
+  font-size: 11px;
+}
+
+.divider::before,
+.divider::after {
+  height: 1px;
+  background: var(--dsw-alias-border-l1);
+  content: '';
+  flex: 1;
+}
+
+.emailRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+
+.secureStorageNote {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 16px 0 0;
+  color: var(--dsw-alias-state-warn-label);
+  font-size: 11px;
+}
+
+.secureDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  flex: none;
+}
+
+.card h3 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.card h4 {
+  margin: 4px 0 0;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.row,
+.actions,
+.device {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.device {
+  justify-content: space-between;
+  padding-top: 10px;
+  border-top: 1px solid var(--dsw-alias-border-l1);
+  font-size: 13px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.review {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 10px;
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-layer-2);
+  font-size: 13px;
+}
+
+.review span {
+  display: grid;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+
+.review small {
+  display: block;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.review label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.card dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 6px 14px;
+  margin: 0;
+}
+
+.card dt {
+  font-weight: 500;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.card dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.stateDot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 6px;
+  border-radius: 50%;
+  vertical-align: baseline;
+}
+
+.stateOk {
+  background: var(--dsw-alias-state-success-primary);
+}
+
+.stateWarn {
+  background: var(--dsw-alias-state-warn-label);
+}
+
+.stateError {
+  background: var(--dsw-alias-state-error-primary);
+}
+
+.stateNeutral {
+  background: var(--dsw-alias-label-tertiary);
+}
+
+.sessionRow {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.signOut {
+  border-color: transparent;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--dsw-alias-bg-layer-2);
+  font-family: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+}
+
+.dangerHeading {
+  color: var(--dsw-alias-state-error-primary);
+}
+
+.input {
+  box-sizing: border-box;
+  min-width: 0;
+  flex: 1;
+  min-height: 32px;
+  padding: 5px 10px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 8px;
+  font: inherit;
+  font-size: 13px;
+  background: var(--dsw-specific-input-major, var(--dsw-alias-bg-layer-1));
+  color: var(--dsw-alias-label-primary);
+}
+
+.input:focus {
+  outline: none;
+  border-color: var(--dsw-alias-brand-primary);
+}
+
+.input::placeholder {
+  color: var(--dsw-alias-label-dimmed);
+}
+
+.button {
+  min-height: 32px;
+  padding: 5px 12px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 8px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  background: var(--dsw-alias-button-tool-bar-fill);
+  color: var(--dsw-alias-label-primary);
+  cursor: pointer;
+}
+
+.button:hover:not(:disabled) {
+  background: var(--dsw-alias-button-tool-bar-hover);
+}
+
+.button:focus-visible {
+  outline: 2px solid var(--dsw-alias-brand-primary);
+  outline-offset: 2px;
+}
+
+.button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.danger {
+  justify-self: start;
+  border-color: var(--dsw-alias-state-error-primary);
+  color: var(--dsw-alias-state-error-primary);
+}
+
+.danger:hover {
+  background: var(--dsw-alias-interactive-bg-hover-danger);
+}
+
+.error,
+.warning {
+  margin: 0;
+  font-size: 13px;
+  color: var(--dsw-alias-state-error-primary);
+}
+
+.warning {
+  color: var(--dsw-alias-state-warn-label);
+}
+
+.note {
+  margin: 0;
+  font-size: 12px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+@keyframes trustSweep {
+  0%, 68% {
+    transform: translateX(-125%);
+  }
+
+  88%, 100% {
+    transform: translateX(365%);
+  }
+}
+
+@media (max-width: 640px) {
+  .authCard {
+    padding: 18px;
+  }
+
+  .benefits {
+    grid-template-columns: 1fr;
+  }
+
+  .emailRow {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .authCard::before {
+    display: none;
+    animation: none;
+  }
+
+  .githubButton {
+    transition: none;
+  }
+
+  .githubButton:hover:not(:disabled) {
+    transform: none;
+  }
+}

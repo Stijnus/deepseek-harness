@@ -1,0 +1,2 @@
+-- No production identities or secrets are seeded. Integration suites create
+-- isolated auth users through the local development admin endpoint.

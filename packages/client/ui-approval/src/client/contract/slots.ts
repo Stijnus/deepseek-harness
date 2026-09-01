@@ -64,11 +64,12 @@ export interface ApprovalPresentationRequest {
 export type ApprovalDecision = 'allowed-once' | 'rejected'
 
 let nextApprovalKey = 0
+const APPROVAL_KIND = 'approval' as const
 
 /** One answerable Client presentation of a pending Host waterfall. */
 export class PendingApproval {
   /** Domain discriminator used by Session pending-interaction consumers. */
-  readonly kind = 'approval' as const
+  readonly kind: typeof APPROVAL_KIND = APPROVAL_KIND
   /** Opaque render identity and one-shot remount axis. */
   readonly key: string
   /** Tool requesting the decision. */

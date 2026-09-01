@@ -54,6 +54,12 @@
       "path": "../../packages/util/home-paths"
     },
     {
+      "path": "../../packages/sync/sync"
+    },
+    {
+      "path": "../../packages/sync/sync-supabase"
+    },
+    {
       "path": "../../packages/mcp/mcp-client"
     },
     {

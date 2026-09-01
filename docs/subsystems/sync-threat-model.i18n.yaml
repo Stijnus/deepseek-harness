@@ -1,0 +1,6 @@
+# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
+# side as of the last confirmed-consistent state. Both languages carry equal authority;
+# after editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/subsystems/sync-threat-model.md
+sync-threat-model.md: 22c400bc4a0f2d6681100f17ec8dccf7c5b01471
+sync-threat-model.zh.md: 80d734a0b35760de81b15fd89fc5377758d5f6c2

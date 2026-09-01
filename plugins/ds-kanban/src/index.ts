@@ -1,5 +1,7 @@
 /** Host half of DS Kanban: register only the plugin-owned settings namespace. */
 import type { Context } from '@deepseek-ai/cordis'
+// Type-only: loads the Context.settings declaration merging from the Service Definition.
+import type {} from '@deepseek-ai/dsh-settings'
 import { KanbanSettingsSchema } from './settings-schema.ts'
 import { SETTINGS_NAMESPACE } from './settings.ts'
 

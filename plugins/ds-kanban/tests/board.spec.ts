@@ -4,7 +4,7 @@ import type { WorkspaceSnapshot } from '@deepseek-ai/dsh-api-workspace-controlle
 import type { SessionPendingInteractionSnapshot } from '@deepseek-ai/dsh-client-ui-session/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import {
-  aggregateStats, dropColumn, filterCards, groupCards, projectCards, type BoardCard, type BoardColumn, type BoardFilters,
+  aggregateStats, contextTone, dropColumn, filterCards, groupCards, projectCards, type BoardCard, type BoardColumn, type BoardFilters,
 } from '../src/client/board.ts'
 import { COLUMN_CARD_PAGE_SIZE, visibleColumnCards } from '../src/client/KanbanBoard.tsx'
 
@@ -128,5 +128,20 @@ describe('drop placement', () => {
     expect(dropColumn('blank', 'waiting', cards)).toBeUndefined()
     expect(dropColumn('blank', 'blocked', cards)).toBeUndefined()
     expect(dropColumn('blank', 'done', cards)).toBeUndefined()
+  })
+})
+
+describe('context progress tone', () => {
+  it('stays ok below the warning threshold and escalates at and above it', () => {
+    expect(contextTone(0, 80)).toBe('ok')
+    expect(contextTone(79, 80)).toBe('ok')
+    expect(contextTone(80, 80)).toBe('warn')
+    expect(contextTone(95, 80)).toBe('warn')
+    expect(contextTone(99, 80)).toBe('warn')
+  })
+
+  it('treats full capacity as critical regardless of the threshold', () => {
+    expect(contextTone(100, 80)).toBe('critical')
+    expect(contextTone(100, 100)).toBe('critical')
   })
 })

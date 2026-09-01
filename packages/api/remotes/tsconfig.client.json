@@ -55,6 +55,9 @@
       "path": "../../settings/settings"
     },
     {
+      "path": "../../sync/sync"
+    },
+    {
       "path": "../../subagent/subagent"
     },
     {
@@ -68,6 +71,9 @@
     },
     {
       "path": "../settings-controller"
+    },
+    {
+      "path": "../sync-controller"
     },
     {
       "path": "../workspace-controller/tsconfig.client.json"

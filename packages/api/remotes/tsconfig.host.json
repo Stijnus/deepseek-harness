@@ -40,6 +40,12 @@
       "path": "../../settings/settings"
     },
     {
+      "path": "../../sync/sync"
+    },
+    {
+      "path": "../sync-controller"
+    },
+    {
       "path": "../../core/scope"
     },
     {

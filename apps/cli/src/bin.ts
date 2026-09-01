@@ -44,6 +44,11 @@ switch (invocation.mode) {
     runDumpConfig(invocation.profile, invocation.defaultOnly, invocation.patches)
     break
   }
+  case 'sync': {
+    const { runSync } = await import('./sync.ts')
+    process.exitCode = await runSync(invocation.profile, invocation.command, invocation.args)
+    break
+  }
   default:
     invocation satisfies never
     throw new Error(`dsh: unhandled invocation mode ${JSON.stringify(invocation)}`)

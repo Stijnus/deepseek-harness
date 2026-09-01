@@ -2565,6 +2565,46 @@ export interface Config {
 
 来源：[`packages/e2b/subprocess-e2b/src/index.ts:25`](../packages/e2b/subprocess-e2b/src/index.ts)
 
+<a id="deepseek-aidsh-sync-supabase"></a>
+
+## `@deepseek-ai/dsh-sync-supabase`
+
+```ts config-catalog
+/** Provider configuration. URL and publishable key are public deployment values. */
+export interface Config {
+  /** Public Supabase project URL; omit together with `publishableKey` to disable sync. */
+  readonly supabaseUrl?: string
+  /** Public Supabase publishable key; a service-role key is forbidden here. */
+  readonly publishableKey?: string
+  /** Host-owned loopback URL path used to finish PKCE login. */
+  readonly callbackPath?: string
+  /** Harness home containing profiles and portable user files. */
+  readonly dshHome?: string
+  /** Quiet period after a local filesystem change before automatic push. */
+  readonly settleMs?: number
+  /** Maximum number of portable manifest and archive entries. */
+  readonly maxItems?: number
+  /** Maximum plaintext size of one portable skill, preset, or settings projection. */
+  readonly maxFileBytes?: number
+  /** Maximum compressed plaintext size of one private plugin bundle. */
+  readonly maxPrivateBundleBytes?: number
+  /** Maximum serialized plaintext manifest size before encryption. */
+  readonly maxManifestBytes?: number
+  /** Portable data categories enabled for this deployment. */
+  readonly categories?: SyncCategory[]
+  /** Individually opted-in scalar credential reference names. */
+  readonly credentialReferences?: string[]
+  /** Individually opted-in structured credential record keys. */
+  readonly credentialRecords?: string[]
+  /** Whether portable local roots trigger settled automatic pushes. */
+  readonly watch?: boolean
+}
+```
+
+依赖：[`SyncCategory`](../packages/sync/sync/src/index.ts)
+
+来源：[`packages/sync/sync-supabase/src/index.ts:68`](../packages/sync/sync-supabase/src/index.ts)
+
 <a id="deepseek-aidsh-system-prompt"></a>
 
 ## `@deepseek-ai/dsh-system-prompt`
@@ -3434,6 +3474,7 @@ export interface Config {
 - `@deepseek-ai/dsh-acp-app` — 需要 `cmdlineArgs`（[`packages/bundle/acp-app/src/index.ts`](../packages/bundle/acp-app/src/index.ts)）
 - `@deepseek-ai/dsh-agent`（[`packages/core/agent/src/index.ts`](../packages/core/agent/src/index.ts)）
 - `@deepseek-ai/dsh-api-remotes` — 需要 `typertGateway`（[`packages/api/remotes/src/index.ts`](../packages/api/remotes/src/index.ts)）
+- `@deepseek-ai/dsh-api-sync-controller`（[`packages/api/sync-controller/src/index.ts`](../packages/api/sync-controller/src/index.ts)）
 - `@deepseek-ai/dsh-api-workspace-controller` — 需要 `typert` · `workspaceRegistry`（[`packages/api/workspace-controller/src/index.ts`](../packages/api/workspace-controller/src/index.ts)）
 - `@deepseek-ai/dsh-authorization` — 需要 `credentials`（[`packages/credentials/authorization/src/index.ts`](../packages/credentials/authorization/src/index.ts)）
 - `@deepseek-ai/dsh-client-locale`（[`packages/client/locale/src/index.ts`](../packages/client/locale/src/index.ts)）
@@ -3466,6 +3507,7 @@ export interface Config {
 - `@deepseek-ai/dsh-client-ui-settings-models`（[`packages/client/ui-settings-models/src/index.ts`](../packages/client/ui-settings-models/src/index.ts)）
 - `@deepseek-ai/dsh-client-ui-settings-plugin-inventory`（[`packages/client/ui-settings-plugin-inventory/src/index.ts`](../packages/client/ui-settings-plugin-inventory/src/index.ts)）
 - `@deepseek-ai/dsh-client-ui-settings-plugins`（[`packages/client/ui-settings-plugins/src/index.ts`](../packages/client/ui-settings-plugins/src/index.ts)）
+- `@deepseek-ai/dsh-client-ui-settings-sync`（[`packages/client/ui-settings-sync/src/index.ts`](../packages/client/ui-settings-sync/src/index.ts)）
 - `@deepseek-ai/dsh-client-ui-sidebar`（[`packages/client/ui-sidebar/src/index.ts`](../packages/client/ui-sidebar/src/index.ts)）
 - `@deepseek-ai/dsh-client-ui-skill`（[`packages/client/ui-skill/src/index.ts`](../packages/client/ui-skill/src/index.ts)）
 - `@deepseek-ai/dsh-client-ui-subagent`（[`packages/client/ui-subagent/src/index.ts`](../packages/client/ui-subagent/src/index.ts)）
@@ -3566,6 +3608,7 @@ export interface Config {
 - `@deepseek-ai/dsh-session-telemetry`（[`packages/session/session-telemetry/src/index.ts`](../packages/session/session-telemetry/src/index.ts)）
 - `@deepseek-ai/dsh-session-title-llm`（[`packages/session/session-title-llm/src/index.ts`](../packages/session/session-title-llm/src/index.ts)）
 - `@deepseek-ai/dsh-subagent-in-process-driver`（[`packages/subagent/subagent-in-process-driver/src/index.ts`](../packages/subagent/subagent-in-process-driver/src/index.ts)）
+- `@deepseek-ai/dsh-sync`（[`packages/sync/sync/src/index.ts`](../packages/sync/sync/src/index.ts)）
 - `@deepseek-ai/dsh-timeout`（[`packages/util/timeout/src/index.ts`](../packages/util/timeout/src/index.ts)）
 - `@deepseek-ai/dsh-typert-generator`（[`packages/typert/generator/src/index.ts`](../packages/typert/generator/src/index.ts)）
 - `@deepseek-ai/dsh-typert-protocol`（[`packages/typert/protocol/src/index.ts`](../packages/typert/protocol/src/index.ts)）

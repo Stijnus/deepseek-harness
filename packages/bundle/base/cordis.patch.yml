@@ -97,6 +97,15 @@
     - id: credentials
       name: '@deepseek-ai/dsh-credentials-local'
 
+    # Personal account sync. Environment values can point a custom deployment
+    # elsewhere; this Harness distribution otherwise uses its checked-in public
+    # hosted endpoint and publishable client key. No privileged key lives here.
+    - id: sync-supabase
+      name: '@deepseek-ai/dsh-sync-supabase'
+      config:
+        supabaseUrl: !!js "process.env.DSH_SUPABASE_URL ?? 'https://ivqvlmirmukovbrzlvxf.supabase.co'"
+        publishableKey: !!js "process.env.DSH_SUPABASE_PUBLISHABLE_KEY ?? 'sb_publishable_Dqne1pRq6k3yJIMQZPtLqw_wXytRCsD'"
+
     # The pi-ai multi-provider twin, mounted dormant: zero routes (and no extra
     # models in the picker) until a `llm-pi-ai:` settings section supplies provider
     # profiles — then those routes register live, keys resolving per request

@@ -47,6 +47,20 @@ export interface BoardCard {
   readonly subagents: number
 }
 
+export type ContextTone = 'ok' | 'warn' | 'critical'
+
+/**
+ * Map context-window usage to a progress tone for the card context bar.
+ * @param percent - context-window usage as a percentage of capacity.
+ * @param warningPercent - user-configured warning threshold from settings.
+ * @returns `ok` below the threshold, `warn` at or above it, `critical` at full capacity.
+ */
+export function contextTone(percent: number, warningPercent: number): ContextTone {
+  if (percent >= 100) return 'critical'
+  if (percent >= warningPercent) return 'warn'
+  return 'ok'
+}
+
 export interface BoardStats {
   readonly visible: number
   readonly running: number

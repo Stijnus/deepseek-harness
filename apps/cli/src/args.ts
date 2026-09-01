@@ -44,8 +44,16 @@ interface PluginInvocation {
   args: string[]
 }
 
+/** Run one account-sync operation against a booted profile. */
+interface SyncInvocation {
+  mode: 'sync'
+  profile: string
+  command: string
+  args: string[]
+}
+
 /** The resolved `dsh` invocation. Help, version, and errors exit inside {@link parseDshArgs}. */
-export type DshInvocation = ProfileInvocation | DumpConfigInvocation | PluginInvocation
+export type DshInvocation = ProfileInvocation | DumpConfigInvocation | PluginInvocation | SyncInvocation
 
 /** Launcher flags shared by the default command and the `web` alias. */
 interface BootOptions {
@@ -69,6 +77,9 @@ Examples:
   dsh --profile tui --resume <session>       arguments after the launcher flags reach the app
   dsh --profile web --help                   the web app's own flags and help
   dsh plugin --profile tui add <package>     install a plugin into the tui profile
+  dsh sync status                            show redacted account, device, and head state
+  dsh sync login                             sign in with GitHub (or: login <email>)
+  dsh sync now                               pull safely, then push local changes
 `
 
 /**
@@ -178,6 +189,16 @@ export function parseDshArgs(argv: readonly string[], version: string): DshInvoc
       if (options.profile === '') program.error('error: --profile needs a name')
       if (args.length === 0) program.error('error: plugin needs pnpm arguments to forward (e.g. add <package>)')
       resolved = { mode: 'plugin', profile: options.profile, args }
+    })
+
+  const sync = program.command('sync').description('manage opt-in encrypted account sync')
+  sync
+    .option('--profile <name>', 'profile providing sync/settings/credential services', 'sync')
+    .argument('<command>', 'login, status, now, push, pull, devices, approve, revoke, recovery, logout')
+    .argument('[args...]', 'command arguments')
+    .action((command: string, args: string[], options: { profile: string }) => {
+      rejectParentOptions('sync')
+      resolved = { mode: 'sync', profile: options.profile, command, args }
     })
 
   try {

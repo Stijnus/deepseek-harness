@@ -10,7 +10,7 @@ import {
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { WorkspaceSnapshot } from '@deepseek-ai/dsh-api-workspace-controller/client'
-import { BOARD_COLUMNS, aggregateStats, dropColumn, filterCards, filtersFromSettings, groupCards, projectCards, type BoardCard, type BoardColumn } from './board.ts'
+import { BOARD_COLUMNS, aggregateStats, contextTone, dropColumn, filterCards, filtersFromSettings, groupCards, projectCards, type BoardCard, type BoardColumn } from './board.ts'
 import type { KanbanBoardProps, PresetOption } from './contracts.ts'
 import { workspaceId } from './contracts.ts'
 import { DENSITIES, DEFAULT_SETTINGS, SORT_ORDERS, TIME_MODES, type Density, type KanbanSettings, type SortOrder, type TimeMode } from '../settings.ts'
@@ -106,6 +106,18 @@ export function TaskCard({ card, settings, props }: CardProps) {
         )}
         {card.subagents > 0 && <span>{t('card.subagents', { count: card.subagents })}</span>}
       </div>
+      {card.contextPercent !== undefined && (
+        <div
+          className="dsk-context-bar"
+          role="progressbar"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(card.contextPercent)}
+          aria-label={t('card.contextBar')}
+        >
+          <span style={{ width: `${card.contextPercent}%` }} data-tone={contextTone(card.contextPercent, settings.contextWarningPercent)} />
+        </div>
+      )}
       {card.failure !== undefined && <p className="dsk-failure">{card.failure}</p>}
       <div className="dsk-card-foot">
         <span>{t('card.lastActivity', {

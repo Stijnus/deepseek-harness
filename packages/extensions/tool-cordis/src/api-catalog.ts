@@ -2321,6 +2321,185 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'sync',
+    summary: 'Provider-neutral account and sync service.',
+    description: 'Provider-neutral account and sync service.',
+    methods: [
+      {
+        signature: 'abstract status(): Promise<SyncStatus>',
+        description: 'Return redacted state; token, key, ciphertext, and plaintext fields are forbidden.',
+        parameters: [],
+        returns: 'browser-safe status.',
+      },
+      {
+        signature: 'abstract loginWithGitHub(): Promise<SyncLoginStart>',
+        description: 'Start GitHub PKCE authorization.',
+        parameters: [],
+        returns: 'browser-safe authorization start.',
+      },
+      {
+        signature: 'abstract loginWithEmail(email: string): Promise<SyncLoginStart>',
+        description: 'Send an email magic link whose callback is completed by the Host.',
+        parameters: [{ name: 'email', description: 'invited account email.' }],
+        returns: 'callback wait state.',
+      },
+      {
+        signature: 'abstract takeInitialRecoveryKey(): Promise<string | undefined>',
+        description: 'Consume a recovery key generated during first-vault setup exactly once.',
+        parameters: [],
+        returns: 'the one-time key, when newly created.',
+      },
+      {
+        signature: 'abstract recoverDevice(recoveryKey: string): Promise<void>',
+        description: 'Activate this pending device with the user\'s recovery key.',
+        parameters: [{ name: 'recoveryKey', description: 'user-supplied 256-bit recovery key.' }],
+      },
+      {
+        signature: 'abstract logout(): Promise<void>',
+        description: 'End the local account session and remove its refresh state from secure storage.',
+        parameters: [],
+      },
+      {
+        signature: 'abstract syncNow(): Promise<SyncRunResult>',
+        description: 'Pull the current head and then push a snapshot based on the accepted revision.',
+        parameters: [],
+        returns: 'completed transfer result.',
+      },
+      {
+        signature: 'abstract push(): Promise<SyncRunResult>',
+        description: 'Create and atomically publish a local encrypted snapshot.',
+        parameters: [],
+        returns: 'committed transfer result.',
+      },
+      {
+        signature: 'abstract pull(): Promise<SyncRunResult>',
+        description: 'Download, authenticate, decrypt, and plan the current remote head.',
+        parameters: [],
+        returns: 'validated transfer and optional plan.',
+      },
+      {
+        signature: 'abstract restorePlan(): Promise<SyncRestorePlan | undefined>',
+        description: 'Return the most recently validated restore plan, when one awaits review.',
+        parameters: [],
+        returns: 'pending plan, if any.',
+      },
+      {
+        signature: 'abstract applyRestore(approval: SyncRestoreApproval): Promise<SyncRunResult>',
+        description: 'Apply only the explicitly approved actions from a restore plan.',
+        parameters: [{ name: 'approval', description: 'explicit item choices.' }],
+        returns: 'updated transfer state.',
+      },
+      {
+        signature: 'abstract devices(): Promise<readonly SyncDevice[]>',
+        description: 'List device metadata without public keys, session identifiers, or envelopes.',
+        parameters: [],
+        returns: 'redacted devices.',
+      },
+      {
+        signature: 'abstract approveDevice(deviceId: string): Promise<void>',
+        description: 'Approve a pending device from this active device.',
+        parameters: [{ name: 'deviceId', description: 'pending device id.' }],
+      },
+      {
+        signature: 'abstract revokeDevice(deviceId: string): Promise<void>',
+        description: 'Revoke a device and remove its server-side vault envelope.',
+        parameters: [{ name: 'deviceId', description: 'target device id.' }],
+      },
+      {
+        signature: 'abstract regenerateRecoveryKey(): Promise<string>',
+        description: 'Replace the recovery envelope and return a recovery key exactly once.',
+        parameters: [],
+        returns: 'new one-time recovery key.',
+      },
+      {
+        signature: 'abstract deleteCloudData(): Promise<void>',
+        description: 'Delete all cloud-side sync data without deleting local files.',
+        parameters: [],
+      },
+    ],
+  },
+  {
+    key: 'syncController',
+    summary: 'Account & Sync Remote controller.',
+    description: 'Account & Sync Remote controller. Secret-bearing service methods are intentionally absent.',
+    methods: [
+      {
+        signature: '@Remote status(): Promise<SyncStatus>',
+        description: 'Read browser-safe account and transfer state.',
+        parameters: [],
+        returns: 'redacted sync status.',
+      },
+      {
+        signature: '@Remote loginGitHub(): Promise<SyncLoginStart>',
+        description: 'Start Host-owned GitHub PKCE login.',
+        parameters: [],
+        returns: 'authorization URL and expiry only.',
+      },
+      {
+        signature: '@Remote loginEmail(email: string): Promise<SyncLoginStart>',
+        description: 'Send an invite-only magic link.',
+        parameters: [{ name: 'email', description: 'account email.' }],
+        returns: 'callback wait state.',
+      },
+      {
+        signature: '@Remote logout(): Promise<void>',
+        description: 'Sign out this device while preserving local files.',
+        parameters: [],
+      },
+      {
+        signature: '@Remote syncNow(): Promise<SyncRunResult>',
+        description: 'Pull safely and then push.',
+        parameters: [],
+        returns: 'completed transfer state.',
+      },
+      {
+        signature: '@Remote push(): Promise<SyncRunResult>',
+        description: 'Publish a local encrypted snapshot.',
+        parameters: [],
+        returns: 'committed transfer state.',
+      },
+      {
+        signature: '@Remote pull(): Promise<SyncRunResult>',
+        description: 'Validate and plan remote changes.',
+        parameters: [],
+        returns: 'transfer state and optional plan.',
+      },
+      {
+        signature: '@Remote restorePlan(): Promise<SyncRestorePlan | undefined>',
+        description: 'Read the current secret-redacted restore review.',
+        parameters: [],
+        returns: 'pending plan, if any.',
+      },
+      {
+        signature: '@Remote applyRestore(approval: SyncRestoreApproval): Promise<SyncRunResult>',
+        description: 'Apply explicitly reviewed items.',
+        parameters: [{ name: 'approval', description: 'user choices.' }],
+        returns: 'updated transfer state.',
+      },
+      {
+        signature: '@Remote devices(): Promise<readonly SyncDevice[]>',
+        description: 'List browser-safe device metadata.',
+        parameters: [],
+        returns: 'redacted device rows.',
+      },
+      {
+        signature: '@Remote approveDevice(deviceId: string): Promise<void>',
+        description: 'Approve one pending device.',
+        parameters: [{ name: 'deviceId', description: 'pending device id.' }],
+      },
+      {
+        signature: '@Remote revokeDevice(deviceId: string): Promise<void>',
+        description: 'Revoke one device and its envelope.',
+        parameters: [{ name: 'deviceId', description: 'target device id.' }],
+      },
+      {
+        signature: '@Remote deleteCloudData(confirm: boolean): Promise<void>',
+        description: 'Delete encrypted cloud sync data after explicit confirmation.',
+        parameters: [{ name: 'confirm', description: 'must be true.' }],
+      },
+    ],
+  },
+  {
     key: 'systemPrompt',
     summary: 'Registry service for the prompt inputs assembled before each model step.',
     description: 'Registry service for the prompt inputs assembled before each model step.',
@@ -3280,6 +3459,22 @@ export const EVENT_API: readonly EventApiEntry[] = [
     parameters: [{ name: 'info', description: 'the provider and published child identity.' }],
   },
   {
+    name: 'sync/restore-plan',
+    mode: 'emit',
+    signature: '\'sync/restore-plan\'(plan: SyncRestorePlan): void',
+    summary: 'A validated remote snapshot produced a review plan; consumers may present approvals and conflicts.',
+    description: 'A validated remote snapshot produced a review plan; consumers may present approvals and conflicts.',
+    parameters: [{ name: 'plan', description: 'secret-redacted restore actions and conflicts.' }],
+  },
+  {
+    name: 'sync/status',
+    mode: 'emit',
+    signature: '\'sync/status\'(status: SyncStatus): void',
+    summary: 'Redacted account/device/transfer state changed; UI consumers may refresh their view.',
+    description: 'Redacted account/device/transfer state changed; UI consumers may refresh their view.',
+    parameters: [{ name: 'status', description: 'current browser-safe state.' }],
+  },
+  {
     name: 'system-prompt/assemble',
     mode: 'waterfall',
     signature: '\'system-prompt/assemble\'(this: Scoped<SystemPrompt>, assembly: PromptAssembly, context: AssembleContext, next: () => Promise<PromptAssembly>): Promise<PromptAssembly>',
@@ -4092,6 +4287,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface GenericResultView {\n    card: \'generic\';\n    title?: string;\n    content?: ContentBlock[];\n}',
   },
   {
+    name: 'GitPluginSource',
+    declaration: 'export interface GitPluginSource {\n    readonly kind: \'git\';\n    readonly repository: string;\n    readonly commit: string;\n}',
+  },
+  {
     name: 'GoalActivation',
     declaration: 'export type GoalActivation = \'armed\' | \'disarmed\';',
   },
@@ -4532,6 +4731,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface PermissionSelect {\n    options: PresetOption[];\n    currentValue: string;\n}',
   },
   {
+    name: 'PluginLifecycleScripts',
+    declaration: 'export interface PluginLifecycleScripts {\n    readonly preinstall?: string;\n    readonly install?: string;\n    readonly postinstall?: string;\n    readonly prepare?: string;\n}',
+  },
+  {
+    name: 'PluginSourceDescriptor',
+    declaration: 'export type PluginSourceDescriptor = RegistryPluginSource | GitPluginSource | PrivatePluginSource;',
+  },
+  {
     name: 'PostToolDecision',
     declaration: 'export type PostToolDecision = {\n    kind: \'accept\';\n    content?: ContentBlock[];\n    value?: never;\n    additionalContexts?: UserMessage[];\n} | {\n    kind: \'accept\';\n    value: JsonValue;\n    content?: never;\n    additionalContexts?: UserMessage[];\n} | {\n    kind: \'block\';\n    feedback: ContentBlock[];\n    additionalContexts?: UserMessage[];\n};',
   },
@@ -4578,6 +4785,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'PreToolDecision',
     declaration: 'export type PreToolDecision = {\n    kind: \'allow\';\n} | {\n    kind: \'deny\';\n    reason: string;\n} | {\n    kind: \'ask\';\n    reason?: string;\n};',
+  },
+  {
+    name: 'PrivatePluginSource',
+    declaration: 'export interface PrivatePluginSource {\n    readonly kind: \'private-bundle\';\n    readonly blobId: string;\n    readonly sha256: string;\n    readonly size: number;\n}',
   },
   {
     name: 'ProjectionChangeListener',
@@ -4658,6 +4869,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'RedactedSecret',
     declaration: 'export interface RedactedSecret {\n    path: string[];\n    set: boolean;\n}',
+  },
+  {
+    name: 'RegistryPluginSource',
+    declaration: 'export interface RegistryPluginSource {\n    readonly kind: \'registry\';\n    readonly package: string;\n    readonly version: string;\n    readonly integrity: string;\n}',
   },
   {
     name: 'RemoteError',
@@ -5574,6 +5789,58 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SurfaceOp',
     declaration: 'export type SurfaceOp = \'append\' | {\n    op: \'replace\';\n    start: number;\n    end: number;\n};',
+  },
+  {
+    name: 'SyncCategory',
+    declaration: 'export type SyncCategory = \'profiles\' | \'plugins\' | \'skills\' | \'presets\' | \'settings\' | \'credentials\';',
+  },
+  {
+    name: 'SyncConflict',
+    declaration: 'export interface SyncConflict {\n    readonly id: string;\n    readonly category: SyncCategory;\n    readonly key: string;\n    readonly secret: boolean;\n    readonly localChangedAt?: string;\n    readonly remoteChangedAt?: string;\n    readonly sourceDeviceId?: string;\n}',
+  },
+  {
+    name: 'SyncDevice',
+    declaration: 'export interface SyncDevice {\n    readonly id: string;\n    readonly name: string;\n    readonly platform: string;\n    readonly status: SyncDeviceStatus;\n    readonly createdAt: string;\n    readonly approvedAt?: string;\n    readonly revokedAt?: string;\n    readonly lastSeenAt?: string;\n    readonly current: boolean;\n}',
+  },
+  {
+    name: 'SyncDeviceStatus',
+    declaration: 'export type SyncDeviceStatus = \'pending\' | \'active\' | \'revoked\';',
+  },
+  {
+    name: 'SyncJsonValue',
+    declaration: 'export type SyncJsonValue = null | boolean | number | string | SyncJsonValue[] | {\n    [key: string]: SyncJsonValue;\n};',
+  },
+  {
+    name: 'SyncLoginStart',
+    declaration: 'export interface SyncLoginStart {\n    readonly authorizationUrl?: string;\n    readonly awaitingMagicLink: boolean;\n    readonly expiresAt: string;\n}',
+  },
+  {
+    name: 'SyncPluginDescriptor',
+    declaration: 'export interface SyncPluginDescriptor {\n    readonly name: string;\n    readonly source: PluginSourceDescriptor;\n    readonly enabled: boolean;\n    readonly lifecycleScripts: PluginLifecycleScripts;\n}',
+  },
+  {
+    name: 'SyncPluginRestoreAction',
+    declaration: 'export interface SyncPluginRestoreAction {\n    readonly profileId: string;\n    readonly plugin: SyncPluginDescriptor;\n    readonly changedFiles: readonly string[];\n    readonly requiresScripts: boolean;\n}',
+  },
+  {
+    name: 'SyncPortableCredential',
+    declaration: 'export interface SyncPortableCredential {\n    readonly key: string;\n    readonly kind: \'reference\' | \'api-key\' | \'grant\';\n    readonly value: SyncJsonValue;\n    readonly updatedAt: string;\n}',
+  },
+  {
+    name: 'SyncRestoreApproval',
+    declaration: 'export interface SyncRestoreApproval {\n    readonly revision: number;\n    readonly pluginIds: readonly string[];\n    readonly credentialKeys: readonly string[];\n    readonly allowLifecycleScriptsFor: readonly string[];\n    readonly conflictResolutions: Readonly<Record<string, \'local\' | \'remote\'>>;\n}',
+  },
+  {
+    name: 'SyncRestorePlan',
+    declaration: 'export interface SyncRestorePlan {\n    readonly revision: number;\n    readonly harmlessFiles: readonly {\n        category: Exclude<SyncCategory, \'plugins\' | \'credentials\'>;\n        path: string;\n        change: \'add\' | \'update\' | \'delete\';\n    }[];\n    readonly plugins: readonly SyncPluginRestoreAction[];\n    readonly credentials: readonly {\n        key: string;\n        kind: SyncPortableCredential[\'kind\'];\n        sourceDeviceId: string;\n        updatedAt: string;\n    }[];\n    readonly conflicts: readonly SyncConflict[];\n    readonly restartRequired: boolean;\n}',
+  },
+  {
+    name: 'SyncRunResult',
+    declaration: 'export interface SyncRunResult {\n    readonly direction: \'push\' | \'pull\' | \'both\';\n    readonly revision?: number;\n    readonly restorePlan?: SyncRestorePlan;\n    readonly status: SyncStatus;\n}',
+  },
+  {
+    name: 'SyncStatus',
+    declaration: 'export interface SyncStatus {\n    readonly available: boolean;\n    readonly configured: boolean;\n    readonly authenticated: boolean;\n    readonly account?: {\n        readonly id: string;\n        readonly email?: string;\n    };\n    readonly device?: SyncDevice;\n    readonly state: \'unavailable\' | \'signed-out\' | \'pending\' | \'idle\' | \'syncing\' | \'offline\' | \'error\';\n    readonly headRevision?: number;\n    readonly lastSyncAt?: string;\n    readonly lastError?: string;\n    readonly conflicts: number;\n    readonly restartRequired: boolean;\n}',
   },
   {
     name: 'SystemPrompt',

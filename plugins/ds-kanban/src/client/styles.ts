@@ -32,13 +32,24 @@ export const styles = String.raw`
 .dsk-column h2{margin:0;font-size:13px}.dsk-column>header>span{min-width:22px;border-radius:10px;padding:2px 6px;background:var(--dsw-alias-bg-layer-3);color:var(--dsw-alias-label-secondary);font-size:11px;text-align:center}
 .dsk-card-list{display:flex;flex-direction:column;gap:8px;padding:8px}
 .dsk-show-more{width:100%;min-height:36px;border-style:dashed}
-.dsk-card{border:1px solid var(--dsw-alias-border-l2);border-radius:10px;padding:10px;background:var(--dsw-alias-bg-layer-2);cursor:pointer;box-shadow:0 1px 2px var(--dsw-alias-bg-mask-1)}
-.dsk-card:hover{border-color:var(--dsw-alias-border-l3);background:var(--dsw-alias-interactive-bg-hover)}
+.dsk-card{border:1px solid var(--dsw-alias-border-l2);border-left:3px solid var(--dsh-card-status);border-radius:10px;padding:10px;background:var(--dsw-alias-bg-layer-2);cursor:pointer;box-shadow:0 1px 2px var(--dsw-alias-bg-mask-1)}
+.dsk-card[data-card-column=inbox]{--dsh-card-status:var(--dsw-alias-label-secondary)}
+.dsk-card[data-card-column=ready]{--dsh-card-status:var(--dsw-alias-state-business-primary)}
+.dsk-card[data-card-column=running]{--dsh-card-status:var(--dsw-alias-brand-text)}
+.dsk-card[data-card-column=waiting]{--dsh-card-status:var(--dsw-alias-state-warn-primary)}
+.dsk-card[data-card-column=blocked]{--dsh-card-status:var(--dsw-alias-state-error-primary)}
+.dsk-card[data-card-column=done]{--dsh-card-status:var(--dsw-alias-state-success-primary)}
+.dsk-card:hover{border-color:var(--dsw-alias-border-l3);border-left-color:var(--dsh-card-status);background:var(--dsw-alias-interactive-bg-hover)}
 .dsk-card[draggable=true]{cursor:grab}.dsk-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:7px}.dsk-card-head strong{min-width:0;overflow-wrap:anywhere;font-size:13px;line-height:18px}
 .dsk-status{flex:none;border-radius:8px;padding:2px 5px;background:var(--dsw-alias-bg-layer-3);color:var(--dsw-alias-label-secondary);font-size:10px}
-.dsk-status-running{color:var(--dsw-alias-brand-text)}.dsk-status-waiting{color:var(--dsw-alias-state-warn-label)}.dsk-status-blocked{color:var(--dsw-alias-state-error-primary)}.dsk-status-done{color:var(--dsw-alias-state-success-primary)}
+.dsk-status-inbox{color:var(--dsw-alias-label-secondary)}.dsk-status-ready{color:var(--dsw-alias-state-business-primary)}.dsk-status-running{color:var(--dsw-alias-brand-text)}.dsk-status-waiting{color:var(--dsw-alias-state-warn-label)}.dsk-status-blocked{color:var(--dsw-alias-state-error-primary)}.dsk-status-done{color:var(--dsw-alias-state-success-primary)}
 .dsk-card-sub{margin-top:5px;overflow:hidden;color:var(--dsw-alias-label-tertiary);font-size:11px;text-overflow:ellipsis;white-space:nowrap}
 .dsk-card-badges{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}.dsk-card-badges span{border-radius:7px;padding:2px 5px;background:var(--dsw-alias-bg-layer-3);color:var(--dsw-alias-label-secondary);font-size:10px}.dsk-card-badges span[data-warning=true]{background:var(--dsw-alias-state-warn-tertiary);color:var(--dsw-alias-state-warn-label)}
+.dsk-context-bar{height:4px;margin-top:8px;border-radius:2px;background:var(--dsw-alias-bg-layer-3);overflow:hidden}
+.dsk-context-bar>span{display:block;height:100%;border-radius:2px}
+.dsk-context-bar>span[data-tone=ok]{background:var(--dsw-alias-state-success-primary)}
+.dsk-context-bar>span[data-tone=warn]{background:var(--dsw-alias-state-warn-primary)}
+.dsk-context-bar>span[data-tone=critical]{background:var(--dsw-alias-state-error-primary)}
 .dsk-failure{margin:7px 0 0;color:var(--dsw-alias-state-error-primary);font-size:11px;line-height:16px}
 .dsk-card-foot{display:flex;align-items:center;justify-content:space-between;gap:5px;margin-top:8px;color:var(--dsw-alias-label-tertiary);font-size:10px}.dsk-card-actions{display:flex;gap:3px}.dsk-card-actions button{display:inline-flex;width:24px;height:24px;align-items:center;justify-content:center;padding:0;border-radius:6px}
 .dsk-root[data-density=compact] .dsk-card-list{gap:5px;padding:5px}.dsk-root[data-density=compact] .dsk-card{padding:7px}.dsk-root[data-density=compact] .dsk-card-badges{margin-top:5px}
