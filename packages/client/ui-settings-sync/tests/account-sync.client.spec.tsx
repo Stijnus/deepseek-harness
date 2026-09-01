@@ -132,9 +132,11 @@ describe('AccountSyncSection', () => {
   })
 
   it('renders every state and device label and invokes signed-in controls', () => {
+    const approve = vi.fn()
+    const deleteCloud = vi.fn()
     const controller = {
-      syncNow: vi.fn(), push: vi.fn(), pull: vi.fn(), logout: vi.fn(), approve: vi.fn(), revoke: vi.fn(),
-      deleteCloud: vi.fn(),
+      syncNow: vi.fn(), push: vi.fn(), pull: vi.fn(), logout: vi.fn(), revoke: vi.fn(),
+      approve, deleteCloud,
     } as unknown as SyncPageStore
     const base: SyncPageSnapshot = {
       busy: false,
@@ -171,7 +173,7 @@ describe('AccountSyncSection', () => {
     fireEvent.click(screen.getByRole('button', { name: en.logout }))
     fireEvent.click(screen.getByRole('button', { name: en.approve }))
     fireEvent.click(screen.getAllByRole('button', { name: en.revoke })[0]!)
-    expect(controller.approve).toHaveBeenCalledWith('pending')
+    expect(approve).toHaveBeenCalledWith('pending')
 
     for (const state of ['unavailable', 'signed-out', 'syncing', 'offline', 'error'] as const) {
       snapshot = { ...base, status: { ...base.status!, state } }
@@ -185,7 +187,7 @@ describe('AccountSyncSection', () => {
     vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true)
     fireEvent.click(screen.getByRole('button', { name: en.deleteCloud }))
     fireEvent.click(screen.getByRole('button', { name: en.deleteCloud }))
-    expect(controller.deleteCloud).toHaveBeenCalledOnce()
+    expect(deleteCloud).toHaveBeenCalledOnce()
   })
 
   it('reviews git and private bundles and can deselect each approval', () => {

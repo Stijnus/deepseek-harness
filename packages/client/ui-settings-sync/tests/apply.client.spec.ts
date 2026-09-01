@@ -41,9 +41,9 @@ describe('ui-settings-sync client apply', () => {
     expect(resolveSlotLabel(entry.options.label)).toBe('Account & Sync')
     const injected = entry.inject!() as never as { controller: { load(): Promise<void> }; hooks: { snapshot: unknown } }
     expect(injected.hooks.snapshot).toBeDefined()
-    await vi.waitFor(() => expect(status).toHaveBeenCalledOnce())
+    await vi.waitFor(() => { expect(status).toHaveBeenCalledOnce() })
     ctx.emit('connection/reset')
-    await vi.waitFor(() => expect(status).toHaveBeenCalledTimes(2))
+    await vi.waitFor(() => { expect(status).toHaveBeenCalledTimes(2) })
     locale.setLocale('zh')
     expect(resolveSlotLabel(entry.options.label)).toBe('帐号与同步')
     await fiber.dispose()

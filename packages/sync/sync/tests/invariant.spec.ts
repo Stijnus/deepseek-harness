@@ -46,8 +46,8 @@ describe('sync invariant', () => {
     await ctx.plugin(InvariantRegistry)
     await ctx.plugin(TestSync)
     await ctx.plugin(SyncInvariant)
-    expect(() => ctx.emit('sync/status', { nested: { accessToken: 'secret' } } as never)).toThrow('$.nested.accessToken')
-    expect(() => ctx.emit('sync/restore-plan', { items: [{ privateKey: 'secret' }] } as never)).toThrow(
+    expect(() => { ctx.emit('sync/status', { nested: { accessToken: 'secret' } } as never) }).toThrow('$.nested.accessToken')
+    expect(() => { ctx.emit('sync/restore-plan', { items: [{ privateKey: 'secret' }] } as never) }).toThrow(
       '$.items.0.privateKey',
     )
   })
@@ -58,15 +58,15 @@ describe('sync invariant', () => {
     await ctx.plugin(TestSync)
     await ctx.plugin(SyncInvariant)
     const status = await ctx.sync.status()
-    expect(() => ctx.emit('sync/status', status)).not.toThrow()
-    expect(() => ctx.emit('sync/restore-plan', { snapshotRevision: 1, items: [], conflicts: [] } as never)).not.toThrow()
+    expect(() => { ctx.emit('sync/status', status) }).not.toThrow()
+    expect(() => { ctx.emit('sync/restore-plan', { snapshotRevision: 1, items: [], conflicts: [] } as never) }).not.toThrow()
   })
 
   it('rejects a restore plan without a provider', async () => {
     const ctx = new Context()
     await ctx.plugin(InvariantRegistry)
     await ctx.plugin(SyncInvariant)
-    expect(() => ctx.emit('sync/restore-plan', { snapshotRevision: 1, items: [], conflicts: [] } as never)).toThrow(
+    expect(() => { ctx.emit('sync/restore-plan', { snapshotRevision: 1, items: [], conflicts: [] } as never) }).toThrow(
       /without a live sync service/,
     )
   })

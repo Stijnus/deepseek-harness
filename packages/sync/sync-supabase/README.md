@@ -43,7 +43,7 @@ None; encrypted account synchronization does not alter model requests.
 - V1 supports one personal vault per account and no organization sharing.
 - Revocation cannot erase plaintext already downloaded to another device.
 - A target profile directory must exist before a reviewed plugin can be restored into it.
-- Supabase integration tests require the local Supabase stack and Docker.
+- Hosted integration tests require a dedicated Supabase Cloud staging project; Docker remains an optional migration and RLS fallback.
 
 ### Dev Note
 

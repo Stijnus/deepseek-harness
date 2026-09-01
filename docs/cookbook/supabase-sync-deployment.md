@@ -2,33 +2,33 @@
 
 English | [中文](supabase-sync-deployment.zh.md)
 
-This tutorial configures an invite-only Supabase project for Harness Account Sync. It assumes the Supabase CLI, Docker for local verification, and control of the deployment environment.
+This tutorial configures separate staging and production Supabase Cloud projects for invite-only Harness Account Sync. It assumes control of both projects; Docker is optional and supports offline migration checks.
 
-## 1. Verify the local project
+## 1. Prepare cloud environments
 
-Run `supabase start`, `supabase db reset`, and `supabase db lint` from the repository root. The migration creates the sync tables, private `sync-blobs` bucket, explicit authenticated grants, RLS policies, narrowly scoped RPCs, and the Realtime publication. Regenerate the checked-in client types with `supabase gen types typescript --local > packages/sync/sync-supabase/src/database.types.ts` after any schema change.
+Create a dedicated staging project that contains no production accounts or data. Apply and test every migration there before applying the same migration to production. Keep the two project references and all secrets separate; a work PC receives only the production project URL and publishable key.
 
-Run the sync integration suite against the local stack. It must prove cross-user isolation, pending and revoked device denial, active-session scoping, compare-and-swap contention, Storage policies, explicit grants, and account deletion before a migration is promoted.
+Configure the `Supabase Sync E2E` GitHub environment with `DSH_SUPABASE_STAGING_PROJECT_REF`, `DSH_SUPABASE_STAGING_PUBLISHABLE_KEY`, and `DSH_SUPABASE_STAGING_SECRET_KEY`. The secret key creates disposable staging users and remains scoped to the trusted test step. The test rejects an invalid project reference, exercises authenticated RPC, RLS, private Storage, signed snapshot commit, cross-account denial, cloud deletion, and then deletes its users.
 
-## 2. Configure authentication
+## 2. Verify migrations
 
-Keep both global and email signups disabled for the private beta and invite each tester through Supabase Auth. For local development, provide `SUPABASE_AUTH_EXTERNAL_GITHUB_CLIENT_ID` and `SUPABASE_AUTH_EXTERNAL_GITHUB_SECRET`; register `http://127.0.0.1:54321/auth/v1/callback` in the GitHub OAuth application. The checked-in redirect allowlist restricts the post-authentication destination to `http://127.0.0.1:*/auth/sync/callback**`; the Host selects a random loopback port and validates a one-use state value before exchanging the PKCE code.
+Link the CLI to staging, review the migration diff, run `supabase db push`, and run the Database and Security advisors. The project owner verifies these hosted operations because they require dashboard access. The migration creates the sync tables, private `sync-blobs` bucket, explicit authenticated grants, RLS policies, narrowly scoped RPCs, and the Realtime publication.
 
-Configure SMTP credentials and the GitHub client secret only in Supabase or deployment secrets. Passkeys are not an Account Sync login method in V1.
+Docker remains the offline fallback. From the repository root, `supabase start`, `supabase db reset --local --yes`, `supabase db lint --local --level warning`, and `supabase test db` validate migration application and pgTAP authorization cases. Regenerate checked-in client types with `supabase gen types typescript --local > packages/sync/sync-supabase/src/database.types.ts` after a schema change.
 
-## 3. Apply the control plane
+## 3. Configure authentication
 
-Link the intended Supabase project, review the migration diff, and run `supabase db push`. Run the Supabase Database and Security advisors and resolve findings before enabling clients. The desktop application never receives a service-role key.
+Keep both global and email signups disabled for the private beta and invite each production tester through Supabase Auth. Configure the production GitHub OAuth callback in Supabase and allow `http://127.0.0.1:*/auth/sync/callback**` as the post-authentication destination. The Host selects a random loopback port and validates a one-use state value before exchanging the PKCE code.
 
-The SQL helpers that bypass RLS exist only for bootstrap, pending-device recovery, active-device administration, cloud deletion, and atomic snapshot commit. They fix `search_path`, validate `auth.uid()` and the JWT `session_id`, and receive only the required `authenticated` grants. The commit helper also validates the author device, blob path, parent, generation, and locked head; clients receive no direct vault-head update or snapshot-insert grant that could bypass compare-and-swap.
+Configure SMTP credentials, the GitHub client secret, and the staging secret key only in their owning Supabase or GitHub environments. Passkeys are not an Account Sync login method in V1. The desktop application and browser never receive a secret or service-role key.
 
 ## 4. Configure Harness
 
-This Harness distribution includes its hosted Supabase URL and publishable key as public deployment configuration. Set `DSH_SUPABASE_URL` and `DSH_SUPABASE_PUBLISHABLE_KEY` together only to point a custom deployment elsewhere. Never place the service-role key or SMTP credentials in Harness settings, a profile, or a desktop environment distributed to users.
+This Harness distribution includes its production Supabase URL and publishable key as public deployment configuration. Set `DSH_SUPABASE_URL` and `DSH_SUPABASE_PUBLISHABLE_KEY` together only to select another deployment. A staging work-PC test sets both to the staging public values; it never sets `DSH_SUPABASE_STAGING_SECRET_KEY` or any service-role key.
 
 The URL token printed by `dsh web` authenticates only the local browser-to-Host connection. It is deliberately regenerated per process and is unrelated to the Supabase Account & Sync session. Supabase refresh state, device keys, installation proof, vault key, and device identifiers remain in the OS credential vault across rebuilds and restarts.
 
-Start the Web profile and confirm **Account & Sync** reports configured. Test GitHub and magic-link login, first-device recovery display, pending-device approval, revocation, restart-required plugin restore, and cloud deletion with invited test accounts.
+On the work PC, pull the tested revision, install with the committed lockfile, start the Web profile, and confirm **Account & Sync** reports configured. Use invited staging accounts to test GitHub and magic-link login, first-device recovery display, pending-device approval, revocation, restart-required plugin restore, and cloud deletion before selecting production public values.
 
 ## 5. Operate the beta
 

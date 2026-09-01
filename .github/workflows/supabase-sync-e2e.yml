@@ -1,0 +1,53 @@
+name: Supabase Sync E2E
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+  pull_request:
+  schedule:
+    - cron: '43 0 * * *'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  staging:
+    runs-on: ubuntu-latest
+    if: >-
+      github.event_name != 'pull_request'
+      || !(github.event.pull_request.head.repo.fork || github.event.pull_request.user.login == 'dependabot[bot]')
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: Install (immutable)
+        run: pnpm install --frozen-lockfile
+      - name: Preflight staging credentials
+        env:
+          DSH_SUPABASE_STAGING_PROJECT_REF: ${{ secrets.DSH_SUPABASE_STAGING_PROJECT_REF }}
+          DSH_SUPABASE_STAGING_PUBLISHABLE_KEY: ${{ secrets.DSH_SUPABASE_STAGING_PUBLISHABLE_KEY }}
+          DSH_SUPABASE_STAGING_SECRET_KEY: ${{ secrets.DSH_SUPABASE_STAGING_SECRET_KEY }}
+        run: |
+          set -euo pipefail
+          for name in DSH_SUPABASE_STAGING_PROJECT_REF DSH_SUPABASE_STAGING_PUBLISHABLE_KEY DSH_SUPABASE_STAGING_SECRET_KEY; do
+            if [ -z "${!name:-}" ]; then
+              echo "::error::${name} is empty; configure the dedicated Supabase staging project secret."
+              exit 1
+            fi
+          done
+      - name: Test encrypted sync against Supabase staging
+        env:
+          DSH_SUPABASE_STAGING_PROJECT_REF: ${{ secrets.DSH_SUPABASE_STAGING_PROJECT_REF }}
+          DSH_SUPABASE_STAGING_PUBLISHABLE_KEY: ${{ secrets.DSH_SUPABASE_STAGING_PUBLISHABLE_KEY }}
+          DSH_SUPABASE_STAGING_SECRET_KEY: ${{ secrets.DSH_SUPABASE_STAGING_SECRET_KEY }}
+          DSH_E2E_MAX_WORKERS: 1
+        run: pnpm exec vitest run --config vitest.e2e.config.ts packages/sync/sync-supabase/tests/cloud-staging.e2e.ts

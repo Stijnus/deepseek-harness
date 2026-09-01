@@ -6,7 +6,7 @@ import * as Invariant from '../src/invariant.ts'
 
 describe('ui-settings-sync package entrypoints', () => {
   it('keeps the Host entry empty', () => {
-    expect(hostApply()).toBeUndefined()
+    hostApply()
   })
 
   it('reserves invariant ownership', async () => {

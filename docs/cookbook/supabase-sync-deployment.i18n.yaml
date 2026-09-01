@@ -2,5 +2,5 @@
 # side as of the last confirmed-consistent state. Both languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/cookbook/supabase-sync-deployment.md
-supabase-sync-deployment.md: 94a2bc71df2cffa721faf40098072962db9cacfd
-supabase-sync-deployment.zh.md: 3c234ff11dbb3b10f488231ea164b45f94079042
+supabase-sync-deployment.md: b113be36a8488a0dbf2340d476666832af4e32ac
+supabase-sync-deployment.zh.md: 8682a1bd948b89541b8daaf45690b90cc4a57a15
