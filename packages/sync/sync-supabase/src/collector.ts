@@ -102,13 +102,14 @@ function assertPatchHasNoInlineSecrets(text: string, path: string): void {
   for (const line of text.split(/\r?\n/)) {
     const match = /^\s*[\w-]*(?:api[-_]?key|token|secret|password|authorization)[\w-]*\s*:\s*(.*?)\s*$/i.exec(line)
     const value = match?.[1]
+    const environmentExpression = value?.startsWith('!!js') === true && /\bprocess\.env(?:\.|\[)/.test(value)
     if (
       value !== undefined &&
       value !== '' &&
       value !== 'null' &&
       value !== "''" &&
       value !== '""' &&
-      !value.startsWith('!!js process.env') &&
+      !environmentExpression &&
       !value.startsWith('${')
     ) {
       throw new Error(
@@ -285,7 +286,12 @@ async function collectProfile(
 ): Promise<{ profile: SyncProfileManifest; blobs: CollectedPrivateBlob[] }> {
   const id = root.split(sep).at(-1) ?? 'profile'
   const pkg = JSON.parse(await readFile(join(root, 'package.json'), 'utf8')) as PackageJson
-  const lock = parseYaml(await readFile(join(root, 'pnpm-lock.yaml'), 'utf8')) as ProfileLock
+  const dependencyNames = Object.keys(pkg.dependencies ?? {})
+  const lockText = await readFile(join(root, 'pnpm-lock.yaml'), 'utf8').catch((error: unknown) => {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT' && dependencyNames.length === 0) return undefined
+    throw new Error(`sync cannot collect profile ${id}: pnpm-lock.yaml is missing or unreadable`, { cause: error })
+  })
+  const lock = lockText === undefined ? {} : parseYaml(lockText) as ProfileLock
   const patchText = await readFile(join(root, 'cordis.patch.yml'), 'utf8').catch((error: unknown) => {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return ''
     throw error
@@ -331,6 +337,7 @@ async function collectProfile(
  * Collect only explicitly enabled categories; known volatile or secret-bearing roots are never traversed.
  * @param options - roots, selections, categories, and limits.
  * @returns portable manifest plus separately encrypted private blobs.
+ * @throws When an existing profile or plugin cannot be collected completely; an absent category root remains empty.
  */
 export async function collectSyncManifest(options: SyncCollectionOptions): Promise<CollectedSyncManifest> {
   const limits = { ...DEFAULT_LIMITS, ...options.limits }
@@ -344,15 +351,15 @@ export async function collectSyncManifest(options: SyncCollectionOptions): Promi
       throw error
     })
     if (homePatch !== undefined) assertPatchHasNoInlineSecrets(homePatch, '$DSH_HOME/cordis.patch.yml')
-    try {
-      for (const entry of await readdir(profileRoot, { withFileTypes: true })) {
-        if (!entry.isDirectory() || entry.name === 'node_modules') continue
-        const collected = await collectProfile(join(profileRoot, entry.name), limits, homePatch)
-        profiles.push(collected.profile)
-        privateBlobs.push(...collected.blobs)
-      }
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+    const entries = await readdir(profileRoot, { withFileTypes: true }).catch((error: unknown) => {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return []
+      throw error
+    })
+    for (const entry of entries) {
+      if (!entry.isDirectory() || entry.name === 'node_modules') continue
+      const collected = await collectProfile(join(profileRoot, entry.name), limits, homePatch)
+      profiles.push(collected.profile)
+      privateBlobs.push(...collected.blobs)
     }
   }
   if (profiles.length + privateBlobs.length > limits.maxItems) throw new Error('sync item limit exceeded')

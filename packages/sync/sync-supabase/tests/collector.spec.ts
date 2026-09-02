@@ -86,17 +86,73 @@ describe('portable plugin collection', () => {
       JSON.stringify({ name: 'web', dependencies: {}, dsh: { profile: { bundles: ['base', 'private'] } } }),
     )
     await writeFile(join(profile, 'pnpm-lock.yaml'), "lockfileVersion: '9.0'\nimporters:\n  .:\n    dependencies: {}\n")
-    await writeFile(join(profile, 'cordis.patch.yml'), '- id: harmless\n')
+    await writeFile(
+      join(profile, 'cordis.patch.yml'),
+      '- id: harmless\n  Authorization: !!js "`Bearer ${process.env.GITHUB_TOKEN}`"\n',
+    )
     await writeFile(join(home, 'cordis.patch.yml'), '- id: home\n')
     const collected = await collectSyncManifest({ dshHome: home, sourceDeviceId: 'device', categories: ['profiles'] })
     expect(collected.manifest.profiles[0]).toMatchObject({
       bundleOrder: ['base', 'private'],
-      profilePatch: '- id: harmless\n',
+      profilePatch: '- id: harmless\n  Authorization: !!js "`Bearer ${process.env.GITHUB_TOKEN}`"\n',
       homePatch: '- id: home\n',
     })
     await writeFile(join(home, 'cordis.patch.yml'), 'apiKey: plaintext-secret\n')
     await expect(
       collectSyncManifest({ dshHome: home, sourceDeviceId: 'device', categories: ['profiles'] }),
     ).rejects.toThrow(/inline secret/)
+    await writeFile(join(home, 'cordis.patch.yml'), 'Authorization: !!js "\'plaintext-secret\'"\n')
+    await expect(
+      collectSyncManifest({ dshHome: home, sourceDeviceId: 'device', categories: ['profiles'] }),
+    ).rejects.toThrow(/inline secret/)
+  })
+
+  it('collects a dependency-free initialized profile without a pnpm lockfile', async () => {
+    const home = await mkdtemp(join(tmpdir(), 'dsh-sync-home-'))
+    const profile = join(home, 'profiles', 'sync')
+    await mkdir(profile, { recursive: true })
+    await writeFile(
+      join(profile, 'package.json'),
+      JSON.stringify({ name: 'sync', dsh: { profile: { bundles: ['base'] } } }),
+    )
+    await writeFile(join(profile, 'cordis.patch.yml'), '[]\n')
+
+    const collected = await collectSyncManifest({ dshHome: home, sourceDeviceId: 'device', categories: ['profiles'] })
+
+    expect(collected.manifest.profiles).toEqual([
+      expect.objectContaining({ id: 'sync', bundleOrder: ['base'], plugins: [] }),
+    ])
+  })
+
+  it('rejects an installed profile with dependencies but no pnpm lockfile', async () => {
+    const home = await mkdtemp(join(tmpdir(), 'dsh-sync-home-'))
+    const profile = join(home, 'profiles', 'web')
+    await mkdir(profile, { recursive: true })
+    await writeFile(
+      join(profile, 'package.json'),
+      JSON.stringify({ name: 'web', dependencies: { plugin: '1.0.0' } }),
+    )
+
+    await expect(
+      collectSyncManifest({ dshHome: home, sourceDeviceId: 'device', categories: ['plugins'] }),
+    ).rejects.toThrow(/profile web: pnpm-lock.yaml is missing or unreadable/)
+
+    await mkdir(join(profile, 'pnpm-lock.yaml'))
+    await expect(
+      collectSyncManifest({ dshHome: home, sourceDeviceId: 'device', categories: ['plugins'] }),
+    ).rejects.toThrow(/profile web: pnpm-lock.yaml is missing or unreadable/)
+  })
+
+  it('treats only an absent profile root as empty', async () => {
+    const emptyHome = await mkdtemp(join(tmpdir(), 'dsh-sync-home-'))
+    await expect(
+      collectSyncManifest({ dshHome: emptyHome, sourceDeviceId: 'device', categories: ['profiles'] }),
+    ).resolves.toMatchObject({ manifest: { profiles: [] } })
+
+    const invalidHome = await mkdtemp(join(tmpdir(), 'dsh-sync-home-'))
+    await writeFile(join(invalidHome, 'profiles'), 'not a directory\n')
+    await expect(
+      collectSyncManifest({ dshHome: invalidHome, sourceDeviceId: 'device', categories: ['profiles'] }),
+    ).rejects.toMatchObject({ code: 'ENOTDIR' })
   })
 })

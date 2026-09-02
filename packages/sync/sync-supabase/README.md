@@ -28,6 +28,8 @@ Snapshots and private plugins use AES-256-GCM with HKDF-derived per-object keys 
 
 Private `file:` and `link:` plugins are packed without lifecycle scripts. Restore validates archive entries, content hash, package name, reviewed lifecycle scripts, and built exports before a scripts-disabled `pnpm` install. Registry and Git plugins with lifecycle scripts require a second, per-package approval and use a narrow `--allow-build` value. Newly installed plugins require a Host restart.
 
+Snapshot collection treats an absent `profiles/` directory as empty and accepts an initialized dependency-free profile without `pnpm-lock.yaml`. Environment-backed `!!js` patch expressions remain portable, while suspected inline credential values reject the snapshot. Any other unreadable or incomplete existing profile fails collection before upload, so one profile cannot silently remove the others from a snapshot.
+
 See the [user guide](../../../docs/user/guide/account-sync.md), [deployment guide](../../../docs/cookbook/supabase-sync-deployment.md), [threat model](../../../docs/subsystems/sync-threat-model.md), and [sync subsystem](../../../docs/subsystems/sync.md).
 
 ## Model Experience

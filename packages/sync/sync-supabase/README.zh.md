@@ -29,6 +29,8 @@ GitHub OAuth 与邮件魔法链接通过随机回环端口和配置的回调路�
 
 私有 `file:` 与 `link:` 插件打包时不运行生命周期脚本。还原会检查归档路径、内容哈希、包名、已审查脚本和构建产物，然后以禁用脚本方式执行 `pnpm` 安装。带生命周期脚本的 Registry 与 Git 插件需要逐插件二次批准，并使用窄范围 `--allow-build`。新插件在 Host 重启后才会运行。
 
+快照收集会把不存在的 `profiles/` 目录视为空目录，并接受没有 `pnpm-lock.yaml` 的已初始化无依赖配置文件。基于环境变量的 `!!js` 补丁表达式保持可移植，而疑似内联凭据值会让快照被拒绝。其他无法读取或不完整的现有配置文件会让收集在上传前失败，因此单个配置文件无法从快照中静默移除其他配置文件。
+
 请参阅[用户指南](../../../docs/user/guide/account-sync.zh.md)、[部署指南](../../../docs/cookbook/supabase-sync-deployment.zh.md)、[威胁模型](../../../docs/subsystems/sync-threat-model.zh.md)和[同步子系统](../../../docs/subsystems/sync.zh.md)。
 
 <a id="model-experience"></a>
