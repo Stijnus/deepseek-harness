@@ -7,5 +7,13 @@ export default defineConfig({
   test: {
     include: ['tests/**/*.spec.ts', 'tests/**/*.spec.tsx'],
     environment: 'node',
+    server: {
+      deps: {
+        // Registry-installed @deepseek-ai/dsh-* packages ship a built lib/ that
+        // imports CSS modules; externalized, Node cannot load the .css files.
+        // Inlining makes vitest transform them like the monorepo linked source.
+        inline: [/@deepseek-ai\/dsh-/],
+      },
+    },
   },
 })
