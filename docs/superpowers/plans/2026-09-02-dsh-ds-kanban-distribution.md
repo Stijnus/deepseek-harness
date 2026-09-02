@@ -39,23 +39,29 @@
 Confirm `.artifacts/` is git-ignored; if not, use `.dsh-build/`:
 
 Run: `git check-ignore .artifacts` from the workspace root.
+
 Expected: prints `.artifacts` (or `.dsh-build` — use whichever is ignored).
+
 Run: `mkdir -p .artifacts/dsh-ds-kanban`
+
 Expected: no error.
 
 - [ ] **Step 2: Copy the plugin tree, excluding dev artifacts**
 
 Run: `rsync -a --exclude node_modules --exclude lib --exclude .artifacts --exclude pnpm-lock.yaml --exclude tsconfig.tsbuildinfo plugins/ds-kanban/ .artifacts/dsh-ds-kanban/`
+
 Expected: exit 0.
 
 - [ ] **Step 3: Verify the copy is faithful and clean**
 
 Run: `ls .artifacts/dsh-ds-kanban && find .artifacts/dsh-ds-kanban/src .artifacts/dsh-ds-kanban/tests -type f | wc -l`
+
 Expected: `package.json`, `tsdown.config.ts`, `tsconfig.json`, `vitest.config.ts`, `cordis.patch.yml`, `pnpm-workspace.yaml`, `README.md`, `README.zh.md`, `ARCHITECTURE.md`, `SECURITY.md`, `.gitignore` listed; file count 36 (16 src + 10 tests + configs are separate).
 
 - [ ] **Step 4: Sanity-diff against the source**
 
 Run: `diff -rq plugins/ds-kanban .artifacts/dsh-ds-kanban 2>&1 | head`
+
 Expected: only differences are the excluded dirs/files (node_modules, lib, pnpm-lock.yaml, tsconfig.tsbuildinfo, .artifacts). No content diff on any tracked source.
 
 ---
@@ -226,17 +232,21 @@ with
 - [ ] **Step 3: Verify no monorepo references remain**
 
 Run: `grep -rn "link:\|\.\./\.\./\|../../node_modules" .artifacts/dsh-ds-kanban --include="*.json" --include="*.ts" --include="*.yml" --include="*.yaml" | grep -v node_modules || echo CLEAN`
+
 Expected: `CLEAN` (the only remaining `../..` would be inside `tsconfig.tsbuildinfo`, which is excluded and regenerated).
 
 - [ ] **Step 4: Install dependencies from the registry**
 
 Run: `pnpm install` (workdir: `.artifacts/dsh-ds-kanban`)
+
 Expected: creates `pnpm-lock.yaml`; resolution succeeds against the npm registry; no `link:` entries in the lockfile for `@deepseek-ai/*`.
 
 - [ ] **Step 5: Prove the standalone suite passes**
 
 Run: `pnpm typecheck` → expected exit 0.
+
 Run: `pnpm build` → expected exit 0; `lib/index.js`, `lib/index.d.ts`, `lib/client.js` exist.
+
 Run: `pnpm test` → expected all tests pass (vitest run; the bundle test reads the built client artifact, so build runs first as above).
 
 - [ ] **Step 6: Commit the converted package**
@@ -429,6 +439,7 @@ Mirror the same structural change into `README.zh.md`: the new title remains `# 
 - [ ] **Step 4: Check ARCHITECTURE.md and SECURITY.md for stale references**
 
 Run: `grep -n "plugins/ds-kanban\|仓库根\|repository root\|--dir" .artifacts/dsh-ds-kanban/ARCHITECTURE.md .artifacts/dsh-ds-kanban/SECURITY.md`
+
 Expected: no matches. If a match exists, replace the sentence with standalone wording (state the repo root, not the harness root).
 
 - [ ] **Step 5: Commit docs**
@@ -621,17 +632,21 @@ Expected: commit created; `git status` clean.
 - [ ] **Step 1: Create the repo and push**
 
 Run (workdir: `.artifacts/dsh-ds-kanban`):
+
 `gh repo create Stijnus/dsh-ds-kanban --public --source . --remote origin --push`
+
 Expected: repo created; `main` pushed; exit 0. If the sandbox denies network, retry once with the narrowest wider permission and a one-sentence justification.
 
 - [ ] **Step 2: Add the discoverability topic**
 
 Run: `gh repo edit Stijnus/dsh-ds-kanban --add-topic dsh-plugin`
+
 Expected: exit 0.
 
 - [ ] **Step 3: Verify remote state**
 
 Run: `gh repo view Stijnus/dsh-ds-kanban --json name,visibility,url,repositoryTopics -q '{name,visibility,url,topics:[.repositoryTopics[].name]}'`
+
 Expected: name `dsh-ds-kanban`, visibility `PUBLIC`, topics include `dsh-plugin`.
 
 ---
@@ -644,11 +659,13 @@ Expected: name `dsh-ds-kanban`, visibility `PUBLIC`, topics include `dsh-plugin`
 - [ ] **Step 1: Watch the initial run**
 
 Run: `gh run list -R Stijnus/dsh-ds-kanban --limit 1`
+
 Expected: a `ci` run exists for the pushed commit.
 
 - [ ] **Step 2: Wait for completion and confirm each step**
 
 Run: `gh run watch -R Stijnus/dsh-ds-kanban $(gh run list -R Stijnus/dsh-ds-kanban --limit 1 --json databaseId -q '.[0].databaseId') --exit-status`
+
 Expected: run concludes `success`; the pack smoke step matched `lib/index.js`, `lib/client.js`, and `cordis.patch.yml` inside the tarball.
 
 If a step fails, fix in the staging repo, commit, push, and re-watch before proceeding (do not release a red tree).
@@ -656,6 +673,7 @@ If a step fails, fix in the staging repo, commit, push, and re-watch before proc
 - [ ] **Step 3: Record the green signal**
 
 Run: `gh run list -R Stijnus/dsh-ds-kanban --limit 1 --json conclusion,event,headSha`
+
 Expected: `conclusion: SUCCESS`.
 
 ---
@@ -672,6 +690,7 @@ Expected: `conclusion: SUCCESS`.
 - [ ] **Step 1: Check the npm token exists**
 
 Run: `gh secret list -R Stijnus/dsh-ds-kanban`
+
 Expected: shows `NPM_TOKEN` (if absent, the npm job will fail on purpose — continue; the tarball channel still ships and the missing token is reported to the owner).
 
 - [ ] **Step 2: Tag and push**
@@ -686,13 +705,17 @@ Expected: tag pushed; `release` workflow triggered.
 - [ ] **Step 3: Watch the release run**
 
 Run: `gh run watch -R Stijnus/dsh-ds-kanban $(gh run list -R Stijnus/dsh-ds-kanban --workflow release.yml --limit 1 --json databaseId -q '.[0].databaseId') --exit-status`
+
 Expected: `checks` and `github-release` succeed. If `NPM_TOKEN` was set, `npm-publish` succeeds too; otherwise it fails with an auth error and that is the accepted dry-run outcome (spec criterion 4).
 
 - [ ] **Step 4: Verify the shipped artifacts**
 
 Run: `gh release view v0.1.0 -R Stijnus/dsh-ds-kanban --json tagName,assets -q '{tag: .tagName, assets: [.assets[].name]}'`
+
 Expected: tag `v0.1.0`; asset `dsh-ds-kanban-0.1.0.tgz`.
+
 Run: `npm view dsh-ds-kanban@0.1.0 version 2>/dev/null || echo "npm publish pending NPM_TOKEN"`
+
 Expected: `0.1.0` when the token was present.
 
 ---
@@ -708,11 +731,13 @@ Expected: `0.1.0` when the token was present.
 - [ ] **Step 1: Run the mirror script**
 
 Run: `.artifacts/dsh-ds-kanban/scripts/sync-fork-copy.sh v0.1.0`
+
 Expected: prints the mirror confirmation and the next-commands hint.
 
 - [ ] **Step 2: Confirm the fork copy still passes**
 
 Run: `pnpm --dir plugins/ds-kanban install && pnpm --dir plugins/ds-kanban typecheck && pnpm --dir plugins/ds-kanban build && pnpm --dir plugins/ds-kanban test` (workdir: `/Users/stijnus/Documents/GitHub/deepseek-harness`)
+
 Expected: all green. If the mirror produced a diff in the fork tree, inspect it with `git -C /Users/stijnus/Documents/GitHub/deepseek-harness status --short plugins/ds-kanban` and commit only intentional changes (for v0.1.0 this is expected to be empty or docs-only).
 
 - [ ] **Step 3: Final report**

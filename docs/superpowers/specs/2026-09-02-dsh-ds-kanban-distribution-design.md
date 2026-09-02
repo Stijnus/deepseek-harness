@@ -1,6 +1,7 @@
 # dsh-ds-kanban Standalone Distribution Design
 
 Date: 2026-09-02
+
 Status: approved design (user approved the chat presentation; this file records it)
 
 ## Context
