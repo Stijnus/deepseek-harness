@@ -2476,6 +2476,10 @@ export interface Config {
   readonly credentialReferences?: string[]
   /** Individually opted-in structured credential record keys. */
   readonly credentialRecords?: string[]
+  /** Restore authenticated setup automatically, or retain per-item review. */
+  readonly restoreMode?: 'automatic' | 'review'
+  /** Interval for checking sign-in, device approval, and encrypted account changes. */
+  readonly syncIntervalMs?: number
   /** Whether portable local roots trigger settled automatic pushes. */
   readonly watch?: boolean
 }

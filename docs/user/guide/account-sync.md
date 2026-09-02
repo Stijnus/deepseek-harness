@@ -2,45 +2,45 @@
 
 English | [中文](account-sync.zh.md)
 
-Account Sync copies an explicitly selected part of your Harness setup between your computers. Supabase stores encrypted data and account/device metadata; encryption keys and decrypted content stay on each approved computer.
+Account Sync restores your saved Harness setup after you install the repository on another computer. Sign in once, approve the new device, and Harness fetches the encrypted account snapshot, restores settings and saved API keys, and installs the same profile plugins, skills, and presets.
 
-## Sign in and enroll
+## Sign in and approve the computer
 
 Open **Settings → Account & Sync** and continue with GitHub, or enter an email address for a magic link. Harness completes sign-in through a temporary loopback callback owned by the Host. The first device creates a recovery key and prints it once in the local terminal; save it in a password manager.
 
-A later computer appears as **pending**. Approve it from an active device, or run `dsh sync recovery <key>` on the pending computer. Revoking a device removes its cloud access and wrapped vault key, but cannot erase plaintext it already downloaded.
+A new computer remains **pending** until an active device approves it. You can approve it from **Account & Sync**, or run `dsh sync recovery <key>` on the pending computer. Automatic setup starts only after approval gives the device its encrypted vault key. Revoking a device removes its future cloud access and wrapped vault key, but cannot erase plaintext it already downloaded.
 
-Restarting or rebuilding Harness does not create another sync device. The Supabase refresh state, device keys, vault key, and a random installation proof remain in the operating-system credential vault. Signing out removes the account session but keeps that installation proof, so a later login on the same computer can securely rebind to the existing device. The per-process token in the URL printed by `dsh web` protects only the local browser connection; its changing value is unrelated to Supabase sign-in.
+Restarting or rebuilding Harness does not create another sync device. Supabase refresh state, device keys, the vault key, and a random installation proof remain in the operating-system credential vault. Signing out removes the account session but keeps that installation proof, so a later login on the same computer can securely rebind to the existing device. The per-process token in the URL printed by `dsh web` protects only the local browser connection; its changing value is unrelated to Supabase sign-in.
 
-## Choose what syncs
+## What restores automatically
 
-Profiles, plugins, skills, presets, and secret-redacted settings are enabled by deployment configuration. Credentials are excluded unless their individual references are selected. Environment-provided credentials, sessions, attachments, workspaces, schedules, telemetry identity, mutable storage, `.env` files, caches, locks, and `node_modules` never enter a snapshot.
+The shipped setup syncs profiles, exact plugin sources, skills, presets, the complete stored settings document, and credentials saved through the Harness credential provider. This includes settings owned by a plugin that is not installed yet. Registry plugins restore at an exact version, Git plugins at an exact commit, and private `file:` or `link:` plugins from encrypted content-addressed archives.
 
-Use **Sync now** for pull then push, or choose **Pull** or **Push** separately. Automatic sync waits for local changes to settle. Every device checks the cloud head at startup and after Realtime notifications.
+Process environment values, discovered `.env` values, sessions, attachments, workspaces, schedules, telemetry identity, mutable storage, caches, locks, and `node_modules` never enter a snapshot. An API key must be saved through Harness before it can follow the account. Supabase stores only authenticated metadata and ciphertext; vault keys and decrypted values stay in the operating-system keychain and Host process.
 
-## Review restored code and secrets
+After sign-in and device approval, Harness checks the account at startup, after relevant local changes, and every 30 seconds. On a new installation, cloud content wins any first-restore file conflict and recoverable local backups are created. Later independent edits merge; a conflict created after the device has an accepted baseline pauses publication and appears in **Account & Sync** for a local or remote choice.
 
-Harmless, non-conflicting settings, skills, and presets apply after a recoverable backup. Plugins never install automatically, and credentials never restore automatically. The restore review shows the exact registry version or Git commit, integrity identifier, private-bundle hash, changed files, and lifecycle scripts.
+Plugin lifecycle scripts declared by a registry or Git package run when they are required for the exact restored package. Private plugin archives always install with lifecycle scripts disabled. Restored plugins become active after the Host restarts.
 
-An approved private plugin installs with lifecycle scripts disabled. Registry or Git plugins that need scripts require a second checkbox scoped to that plugin. Restart the Host before restored plugin code can run. Secret conflicts show only the credential reference, source device, and time.
+Use **Sync now** to request an immediate pull and push. **Pull** and **Push** remain available for diagnosis and manual control. A deployment can set `restoreMode: review` to require item-by-item approval instead of automatic setup.
 
-## Move a setup to another computer
+## Install on another computer
 
-Install and build the same Harness revision on both computers, and stop the long-running Host while performing the handoff. On the source computer, make sure every local plugin has current built exports, then publish the complete encrypted snapshot:
-
-```sh
-pnpm run deploy:machine -- publish
-```
-
-The command prints the selected profile's bundle and plugin inventory before it publishes. Collection scans every profile under `$DSH_HOME`; an unreadable profile, missing dependency lockfile, unsafe secret, or unpackageable private plugin stops the publish instead of producing a partial deployment.
-
-On the target computer, sign in with `pnpm dsh sync login` and approve the pending device from an active computer, or recover it locally with `pnpm dsh sync recovery <key>`. Then restore the setup:
+Clone and build the same Harness revision, start the `web` or `headless` profile, then sign in through **Account & Sync** or run:
 
 ```sh
-pnpm run deploy:machine -- restore
+pnpm dsh sync login
 ```
 
-The restore command initializes the `web` profile by default, pulls and authenticates the encrypted revision, prints the redacted restore plan, and asks separately about each plugin, credential, lifecycle script, and conflict. It installs approved private bundles with scripts disabled and tells you when the Host must restart. Repeat `--profile <name>` to initialize additional required profiles. A non-interactive deployment skips plugins and credentials unless `--approve-plugins` or `--approve-credentials` explicitly selects them; Registry and Git scripts additionally require `--approve-scripts`, and conflicts require `--conflicts local` or `--conflicts remote`.
+Approve the pending computer from an active device, or recover it locally:
+
+```sh
+pnpm dsh sync recovery <key>
+```
+
+Keep the Host running while it downloads settings, saved API keys, profiles, and plugins. The status page reports transfer failures and whether a restart is required. Restart the Host once when plugin installation completes.
+
+The repository-owned `pnpm run deploy:machine -- publish` and `restore` commands remain available for an explicit, stopped-Host handoff. That workflow disables automatic transfer for its one-shot process, prints a redacted plan, and supports item-scoped review flags.
 
 ## Command line
 

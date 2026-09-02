@@ -66,7 +66,7 @@ abstract recoverDevice(recoveryKey: string): Promise<void>
 abstract logout(): Promise<void>
 
 /**
- * Pull the current head and then push a snapshot based on the accepted revision.
+ * Pull the current head and push local state only when no restore approval or conflict remains.
  * @returns completed transfer result.
  */
 abstract syncNow(): Promise<SyncRunResult>
@@ -79,7 +79,7 @@ abstract syncNow(): Promise<SyncRunResult>
 abstract disableAutomaticPush(): Promise<void>
 
 /**
- * Create and atomically publish a local encrypted snapshot.
+ * Create and atomically publish a local encrypted snapshot; reject while restore review is pending.
  * @returns committed transfer result.
  */
 abstract push(): Promise<SyncRunResult>

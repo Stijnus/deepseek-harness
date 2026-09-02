@@ -2474,6 +2474,10 @@ export interface Config {
   readonly credentialReferences?: string[]
   /** Individually opted-in structured credential record keys. */
   readonly credentialRecords?: string[]
+  /** Restore authenticated setup automatically, or retain per-item review. */
+  readonly restoreMode?: 'automatic' | 'review'
+  /** Interval for checking sign-in, device approval, and encrypted account changes. */
+  readonly syncIntervalMs?: number
   /** Whether portable local roots trigger settled automatic pushes. */
   readonly watch?: boolean
 }
@@ -2481,7 +2485,7 @@ export interface Config {
 
 Depends on: [`SyncCategory`](../packages/sync/sync/src/index.ts)
 
-Source: [`packages/sync/sync-supabase/src/index.ts:70`](../packages/sync/sync-supabase/src/index.ts)
+Source: [`packages/sync/sync-supabase/src/index.ts:71`](../packages/sync/sync-supabase/src/index.ts)
 
 <a id="deepseek-aidsh-system-prompt"></a>
 

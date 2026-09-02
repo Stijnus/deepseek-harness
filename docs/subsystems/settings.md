@@ -272,6 +272,28 @@ async replace<const Namespace extends string>( ns: Namespace & SettingsNamespace
  * @throws {TypeError} when `ns` is not a lowercase hyphenated identifier.
  */
 async mutate<const Namespace extends string>( ns: Namespace & SettingsNamespaceInput<Namespace>, ops: readonly SettingsPathOp[], expectedRevision?: number, ): Promise<void>
+
+/**
+ * Read all stored namespaces, including secrets and settings for uninstalled plugins.
+ * This Host-only value must be encrypted before leaving the machine and must never be returned over Remote.
+ * @returns detached stored settings document.
+ */
+exportDocument(): Record<string, unknown>
+
+/**
+ * Restore one stored namespace, including an uninstalled plugin's settings.
+ * Registered owners validate immediately; absent owners validate when they register.
+ * @param ns - namespace to restore.
+ * @param section - complete stored section from an authenticated backup.
+ */
+restore(ns: string, section: object): Promise<void>
+
+/**
+ * Replace the complete stored document from an authenticated backup.
+ * Missing namespaces are deleted; registered owners resolve their defaults and base layers.
+ * @param document - complete raw namespace document to restore.
+ */
+async restoreDocument(document: object): Promise<void>
 ```
 
 Source: [`packages/settings/settings/src/index.ts`](../../packages/settings/settings/src/index.ts)
