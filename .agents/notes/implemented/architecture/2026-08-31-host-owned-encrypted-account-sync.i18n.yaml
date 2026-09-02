@@ -2,5 +2,5 @@
 # side as of the last confirmed-consistent state. Both languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-08-31-host-owned-encrypted-account-sync.md
-2026-08-31-host-owned-encrypted-account-sync.md: 5fac0728b00c3b6ef7b19f6c0eeb82f394097521
-2026-08-31-host-owned-encrypted-account-sync.zh.md: 0760ea8ba1427361acc7ef37116680b57d12e7ba
+2026-08-31-host-owned-encrypted-account-sync.md: 23ace11780a5742511949c2f430f733a47ef05c6
+2026-08-31-host-owned-encrypted-account-sync.zh.md: e003c3a04e0c86cf52d02ffd9f4f651ebc05fa55

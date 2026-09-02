@@ -22,7 +22,11 @@ The browser sees status and review metadata but never tokens, key material, decr
 
 `SyncManifestV1` carries profile bundle order and patches, immutable plugin source descriptors, portable skills/presets/settings, and individually opted-in credentials. Registry plugins use exact versions and integrity metadata; Git plugins use full commit hashes; local `file:` and `link:` packages become encrypted content-addressed archives without absolute paths. Sessions, attachments, workspaces, schedules, telemetry identity, mutable ledgers, environment files and credentials, caches, locks, and dependency trees are excluded.
 
+Collection accepts a dependency-free initialized profile without a lockfile and treats only an absent category root as empty. Environment-referencing patch expressions remain portable, while suspected inline credential values reject the snapshot. An unreadable or incomplete existing profile also rejects the snapshot before upload; collection never turns one profile failure into a partial profile manifest.
+
 Pull authenticates the whole revision chain before decrypting and rejects rollback, unexpected parents, invalid signatures, hashes, and GCM tags. Independent file items merge automatically; concurrent edits become a redacted review conflict. Plugin and credential restore is always explicit. Private archives are checked for traversal, links, size, identity, reviewed scripts, and built exports, then installed with scripts disabled. Registry and Git lifecycle scripts require a second per-package approval. Plugin activation waits for Host restart, and file writes create recoverable local backups.
+
+The repository-owned machine deployment helper keeps publication and restore as two explicit stages. Its one-shot Host disables the automatic filesystem watcher so the explicit transfer cannot race a settled push. Publication reports the source inventory and relies on fail-loud collection before committing a revision. Restore initializes the requested target profiles, keeps the pull and review plan in one Host process, displays executable metadata, and converts interactive or command-line trust choices into item-scoped restore approval. It does not weaken device enrollment, lifecycle-script approval, credential approval, conflict resolution, or the Host-restart requirement.
 
 ### Authorization boundary
 

@@ -24,6 +24,24 @@ Harmless, non-conflicting settings, skills, and presets apply after a recoverabl
 
 An approved private plugin installs with lifecycle scripts disabled. Registry or Git plugins that need scripts require a second checkbox scoped to that plugin. Restart the Host before restored plugin code can run. Secret conflicts show only the credential reference, source device, and time.
 
+## Move a setup to another computer
+
+Install and build the same Harness revision on both computers, and stop the long-running Host while performing the handoff. On the source computer, make sure every local plugin has current built exports, then publish the complete encrypted snapshot:
+
+```sh
+pnpm run deploy:machine -- publish
+```
+
+The command prints the selected profile's bundle and plugin inventory before it publishes. Collection scans every profile under `$DSH_HOME`; an unreadable profile, missing dependency lockfile, unsafe secret, or unpackageable private plugin stops the publish instead of producing a partial deployment.
+
+On the target computer, sign in with `pnpm dsh sync login` and approve the pending device from an active computer, or recover it locally with `pnpm dsh sync recovery <key>`. Then restore the setup:
+
+```sh
+pnpm run deploy:machine -- restore
+```
+
+The restore command initializes the `web` profile by default, pulls and authenticates the encrypted revision, prints the redacted restore plan, and asks separately about each plugin, credential, lifecycle script, and conflict. It installs approved private bundles with scripts disabled and tells you when the Host must restart. Repeat `--profile <name>` to initialize additional required profiles. A non-interactive deployment skips plugins and credentials unless `--approve-plugins` or `--approve-credentials` explicitly selects them; Registry and Git scripts additionally require `--approve-scripts`, and conflicts require `--conflicts local` or `--conflicts remote`.
+
 ## Command line
 
 Headless installations provide `dsh sync login`, `status`, `now`, `push`, `pull`, `devices`, `approve`, `revoke`, `recovery`, and `logout`. Recovery keys are displayed and entered only in the local CLI, never in the Web UI.

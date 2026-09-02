@@ -24,6 +24,24 @@
 
 批准的私有插件以禁用生命周期脚本方式安装。需要脚本的 Registry 或 Git 插件还需要只针对该插件的第二个复选框。还原后的插件代码必须在 Host 重启后才会运行。秘密冲突只显示凭据引用、来源设备和时间。
 
+## 将配置迁移到另一台电脑
+
+在两台电脑上安装并构建相同的 Harness 版本，并在迁移期间停止长期运行的 Host。在源电脑上确认每个本地插件都有最新的构建导出，然后发布完整的加密快照：
+
+```sh
+pnpm run deploy:machine -- publish
+```
+
+该命令会在发布前打印所选配置文件的 Bundle 和插件清单。收集过程会扫描 `$DSH_HOME` 下的每个配置文件；配置文件不可读、依赖锁文件缺失、秘密不安全或私有插件无法打包时，发布会停止，而不会生成不完整的部署。
+
+在目标电脑上运行 `pnpm dsh sync login` 登录，并从一台活动电脑批准待批准设备，或者在本机运行 `pnpm dsh sync recovery <key>` 进行恢复。然后还原配置：
+
+```sh
+pnpm run deploy:machine -- restore
+```
+
+还原命令默认初始化 `web` 配置文件，拉取并认证加密版本，打印脱敏后的还原计划，并分别询问每个插件、凭据、生命周期脚本和冲突。它会以禁用脚本的方式安装已批准的私有 Bundle，并在需要重启 Host 时给出提示。可以重复使用 `--profile <name>` 来初始化其他所需配置文件。非交互式部署会跳过插件和凭据，除非使用 `--approve-plugins` 或 `--approve-credentials` 明确选择它们；Registry 和 Git 脚本还需要 `--approve-scripts`，冲突则需要 `--conflicts local` 或 `--conflicts remote`。
+
 ## 命令行
 
 无界面安装提供 `dsh sync login`、`status`、`now`、`push`、`pull`、`devices`、`approve`、`revoke`、`recovery` 和 `logout`。恢复密钥只在本机 CLI 显示或输入，不会进入 Web UI。
