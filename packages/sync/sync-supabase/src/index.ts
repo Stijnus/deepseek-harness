@@ -322,9 +322,18 @@ export class SupabaseSyncProvider extends SyncService {
     }
   }
 
-  private close(): void {
+  async disableAutomaticPush(): Promise<void> {
     if (this.settleTimer !== undefined) clearTimeout(this.settleTimer)
-    void this.watcher?.close()
+    this.settleTimer = undefined
+    const watcher = this.watcher
+    this.watcher = undefined
+    await watcher?.close()
+  }
+
+  private close(): void {
+    void this.disableAutomaticPush().catch((error: unknown) => {
+      this.ctx.logger.warn(`sync filesystem watcher cleanup failed: ${message(error)}`)
+    })
     this.unsubscribe?.()
     this.clearCallbackServer()
     void this.storage.delete(OAUTH_STATE).catch((error: unknown) => {

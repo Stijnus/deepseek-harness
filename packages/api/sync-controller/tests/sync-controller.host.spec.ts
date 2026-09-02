@@ -22,6 +22,7 @@ class TestSync extends SyncService {
   recoverDevice = vi.fn(async (_recoveryKey: string) => {})
   logout = vi.fn(async () => {})
   syncNow = vi.fn(async () => ({ direction: 'both' as const, status: STATUS }))
+  disableAutomaticPush = vi.fn(async () => {})
   push = vi.fn(async () => ({ direction: 'push' as const, status: STATUS }))
   pull = vi.fn(async () => ({ direction: 'pull' as const, status: STATUS }))
   restorePlan = vi.fn(async () => undefined)

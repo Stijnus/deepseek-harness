@@ -2366,6 +2366,11 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'completed transfer result.',
       },
       {
+        signature: 'abstract disableAutomaticPush(): Promise<void>',
+        description: 'Stop filesystem-triggered pushes for the rest of this provider instance. One-shot consumers call this before an explicit transfer so their own restore writes cannot race automatic publication.',
+        parameters: [],
+      },
+      {
         signature: 'abstract push(): Promise<SyncRunResult>',
         description: 'Create and atomically publish a local encrypted snapshot.',
         parameters: [],

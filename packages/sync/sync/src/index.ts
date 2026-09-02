@@ -79,6 +79,12 @@ export abstract class SyncService extends Service {
    */
   abstract syncNow(): Promise<SyncRunResult>
   /**
+   * Stop filesystem-triggered pushes for the rest of this provider instance.
+   * One-shot consumers call this before an explicit transfer so their own
+   * restore writes cannot race automatic publication.
+   */
+  abstract disableAutomaticPush(): Promise<void>
+  /**
    * Create and atomically publish a local encrypted snapshot.
    * @returns committed transfer result.
    */

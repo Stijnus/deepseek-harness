@@ -25,6 +25,7 @@ English | [中文](README.zh.md)
 - Snapshot encryption uses a fresh nonce and HKDF-derived per-object key. Metadata is signed and chained to the locally accepted parent.
 - Recovery keys are random 256-bit values displayed once. Only an encrypted envelope and one-way verifier may be stored remotely.
 - A missing secure OS keychain disables a provider. Plaintext fallback storage violates this seam.
+- One-shot consumers can disable filesystem-triggered publication before an explicit transfer; this prevents their own restore writes from racing an automatic push without changing long-lived provider configuration.
 
 ## Model Experience
 

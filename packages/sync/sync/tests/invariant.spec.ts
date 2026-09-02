@@ -13,6 +13,7 @@ class TestSync extends SyncService {
   recoverDevice = async () => {}
   logout = async () => {}
   syncNow = async () => ({ direction: 'both' as const, status: await this.status() })
+  disableAutomaticPush = async () => {}
   push = this.syncNow
   pull = this.syncNow
   restorePlan = async () => undefined
