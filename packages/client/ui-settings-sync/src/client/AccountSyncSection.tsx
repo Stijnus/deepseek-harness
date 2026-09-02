@@ -7,6 +7,7 @@ import css from './AccountSyncSection.module.css'
 
 /** Browser actions the settings component can invoke without exposing store internals. */
 export interface AccountSyncController {
+  load(): Promise<void>
   loginGitHub(): Promise<void>
   loginEmail(email: string): Promise<void>
   syncNow(): Promise<void>
@@ -94,6 +95,10 @@ function stateTone(state: SyncStatus['state']): string | undefined {
 
 export function AccountSyncSection({ t, controller, useSnapshot }: AccountSyncProps) {
   const view = useSnapshot(value => value)
+  return <AccountSyncContent key={`${view.status?.account?.id ?? ''}:${JSON.stringify(view.plan)}`} t={t} controller={controller} view={view} />
+}
+
+function AccountSyncContent({ t, controller, view }: Pick<AccountSyncProps, 't' | 'controller'> & { view: SyncPageSnapshot }) {
   const [email, setEmail] = useState('')
   const [plugins, setPlugins] = useState<ReadonlySet<string>>(new Set())
   const [lifecycleScripts, setLifecycleScripts] = useState<ReadonlySet<string>>(new Set())
@@ -101,6 +106,9 @@ export function AccountSyncSection({ t, controller, useSnapshot }: AccountSyncPr
   const [conflicts, setConflicts] = useState<Readonly<Record<string, 'local' | 'remote'>>>({})
   const status = view.status
   const plan = view.plan
+  const error = view.error ?? status?.lastError
+  const inactive = status?.device?.status !== 'active'
+  const disabled = view.busy || inactive
   const toggle = (set: Dispatch<SetStateAction<ReadonlySet<string>>>, key: string) => {
     set((old) => {
       const next = new Set(old)
@@ -113,12 +121,15 @@ export function AccountSyncSection({ t, controller, useSnapshot }: AccountSyncPr
     <div className={css.section}>
       <h2>{t('title')}</h2>
       <p>{t('intro')}</p>
-      {view.error !== undefined && (
-        <p className={css.error}>
-          {t('error')}: {view.error}
+      <button className={css.button} disabled={view.busy} onClick={() => void controller.load()}>{t('refresh')}</button>
+      {error !== undefined && (
+        <p className={css.error} role="alert">
+          {t('error')}: {error}
         </p>
       )}
-      {status?.configured !== true ? (
+      {status === undefined ? (
+        <p role="status">{t('loading')}</p>
+      ) : ! status.configured ? (
         <p>{t('unavailable')}</p>
       ) : !status.authenticated ? (
         <div className={`${css.card} ${css.authCard}`}>
@@ -150,7 +161,11 @@ export function AccountSyncSection({ t, controller, useSnapshot }: AccountSyncPr
           <div className={css.divider}>
             <span>{t('emailAlternative')}</span>
           </div>
-          <div className={css.emailRow}>
+          {view.loginPending !== undefined && <p role="status">{t(view.loginPending === 'email' ? 'emailSent' : 'loginPending')}</p>}
+          <form className={css.emailRow} onSubmit={(event) => {
+            event.preventDefault()
+            if (!view.busy && email.trim().length > 0) void controller.loginEmail(email.trim())
+          }}>
             <input
               className={css.input}
               aria-label={t('email')}
@@ -160,11 +175,13 @@ export function AccountSyncSection({ t, controller, useSnapshot }: AccountSyncPr
                 setEmail(event.target.value)
               }}
               type="email"
+              required
+              disabled={view.busy}
             />
-            <button className={css.button} disabled={view.busy || email.length === 0} onClick={() => void controller.loginEmail(email)}>
+            <button className={css.button} type="submit" disabled={view.busy || email.trim().length === 0}>
               {t('magic')}
             </button>
-          </div>
+          </form>
           <p className={css.secureStorageNote}>
             <span aria-hidden="true" className={css.secureDot} />
             {t('secureStorage')}
@@ -194,15 +211,15 @@ export function AccountSyncSection({ t, controller, useSnapshot }: AccountSyncPr
             </dl>
             <div className={css.actions}>
               <button className={css.button}
-                disabled={view.busy || status.device?.status !== 'active'}
+                disabled={disabled}
                 onClick={() => void controller.syncNow()}
               >
                 {t('syncNow')}
               </button>
-              <button className={css.button} disabled={view.busy} onClick={() => void controller.push()}>
+              <button className={css.button} disabled={disabled} onClick={() => void controller.push()}>
                 {t('push')}
               </button>
-              <button className={css.button} disabled={view.busy} onClick={() => void controller.pull()}>
+              <button className={css.button} disabled={disabled} onClick={() => void controller.pull()}>
                 {t('pull')}
               </button>
             </div>
@@ -211,6 +228,7 @@ export function AccountSyncSection({ t, controller, useSnapshot }: AccountSyncPr
                 {t('logout')}
               </button>
             </div>
+            {inactive && <p className={css.note}>{t('pendingHelp')}</p>}
             {status.restartRequired && <p className={css.warning}>{t('restart')}</p>}
             <p className={css.note}>
               {t('recovery')} <code className={css.code}>{t('recoveryCommand')}</code>
@@ -226,10 +244,10 @@ export function AccountSyncSection({ t, controller, useSnapshot }: AccountSyncPr
                 </span>
                 <span>
                   {device.status === 'pending' && (
-                    <button className={css.button} onClick={() => void controller.approve(device.id)}>{t('approve')}</button>
+                    <button className={css.button} disabled={disabled} onClick={() => void controller.approve(device.id)}>{t('approve')}</button>
                   )}
                   {!device.current && device.status !== 'revoked' && (
-                    <button className={css.button} onClick={() => void controller.revoke(device.id)}>{t('revoke')}</button>
+                    <button className={css.button} disabled={disabled} onClick={() => void controller.revoke(device.id)}>{t('revoke')}</button>
                   )}
                 </span>
               </div>
@@ -253,9 +271,11 @@ export function AccountSyncSection({ t, controller, useSnapshot }: AccountSyncPr
                           <input
                             aria-label={`${t('plugins')}: ${action.plugin.name}`}
                             type="checkbox"
+                            disabled={disabled}
                             checked={plugins.has(id)}
                             onChange={() => {
                               toggle(setPlugins, id)
+                              setLifecycleScripts(old => new Set([...old].filter(value => value !== id)))
                             }}
                           />
                           <span>
@@ -280,6 +300,7 @@ export function AccountSyncSection({ t, controller, useSnapshot }: AccountSyncPr
                               <label>
                                 <input
                                   type="checkbox"
+                                  disabled={disabled || !plugins.has(id)}
                                   checked={lifecycleScripts.has(id)}
                                   onChange={() => {
                                     toggle(setLifecycleScripts, id)
@@ -301,6 +322,7 @@ export function AccountSyncSection({ t, controller, useSnapshot }: AccountSyncPr
                       <label className={css.review} key={secret.key}>
                         <input
                           type="checkbox"
+                          disabled={disabled}
                           checked={credentials.has(secret.key)}
                           onChange={() => {
                             toggle(setCredentials, secret.key)
@@ -326,6 +348,7 @@ export function AccountSyncSection({ t, controller, useSnapshot }: AccountSyncPr
                           <span className={css.row}>
                             <label>
                               <input
+                                disabled={disabled}
                                 type="radio"
                                 name={conflict.id}
                                 checked={conflicts[conflict.id] === 'local'}
@@ -337,6 +360,7 @@ export function AccountSyncSection({ t, controller, useSnapshot }: AccountSyncPr
                             </label>
                             <label>
                               <input
+                                disabled={disabled}
                                 type="radio"
                                 name={conflict.id}
                                 checked={conflicts[conflict.id] === 'remote'}
@@ -353,13 +377,13 @@ export function AccountSyncSection({ t, controller, useSnapshot }: AccountSyncPr
                   </>
                 )}
                 <button className={css.button}
-                  disabled={view.busy || plan.conflicts.some(conflict => conflicts[conflict.id] === undefined)}
+                  disabled={disabled || plan.conflicts.some(conflict => conflicts[conflict.id] === undefined)}
                   onClick={() =>
                     void controller.apply({
                       revision: plan.revision,
                       pluginIds: [...plugins],
                       credentialKeys: [...credentials],
-                      allowLifecycleScriptsFor: [...lifecycleScripts],
+                      allowLifecycleScriptsFor: [...lifecycleScripts].filter(id => plugins.has(id)),
                       conflictResolutions: conflicts,
                     })
                   }
@@ -374,6 +398,7 @@ export function AccountSyncSection({ t, controller, useSnapshot }: AccountSyncPr
             <p className={css.note}>{t('deleteCloudNote')}</p>
             <button
               className={`${css.button} ${css.danger}`}
+              disabled={disabled}
               onClick={() => {
                 if (window.confirm(t('deleteConfirm'))) void controller.deleteCloud()
               }}

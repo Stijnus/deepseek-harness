@@ -1,0 +1,45 @@
+- dialog "Settings":
+  - navigation:
+    - text: Settings
+    - button "General":
+      - img
+      - text: General
+    - button "Models":
+      - img
+      - text: Models
+    - button "Plugins":
+      - img
+      - text: Plugins
+    - button "Account & Sync":
+      - img
+      - text: Account & Sync
+    - button "Agent presets":
+      - img
+      - text: Agent presets
+  - button "Open configuration file"
+  - button "Close":
+    - img
+    - text: Close
+  - heading "Account & Sync" [level=2]
+  - paragraph: "Sign in to restore your setup on this computer: settings, saved API keys, skills, and plugins. Transfers are end-to-end encrypted."
+  - button "Refresh status"
+  - term: State
+  - definition: Pending approval
+  - term: Account
+  - definition: owner@example.test
+  - term: Current device
+  - definition: New computer · Pending
+  - button "Sync now" [disabled]
+  - button "Push" [disabled]
+  - button "Pull" [disabled]
+  - button "Sign out"
+  - paragraph: Approve this device from an approved device, or use your recovery key in the local terminal, then refresh the status.
+  - paragraph:
+    - text: Recovery keys can only be displayed or entered locally in the terminal with
+    - code: dsh sync recovery
+  - heading "Devices" [level=3]
+  - heading "Restore review" [level=3]
+  - paragraph: No conflicts need your attention. Your saved setup restores automatically.
+  - heading "Danger zone" [level=3]
+  - paragraph: Deletes every encrypted cloud copy. Local files on this device stay untouched.
+  - button "Delete cloud data" [disabled]

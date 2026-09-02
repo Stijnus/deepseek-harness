@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This client contribution adds **Account & Sync** to Web Settings. It shows redacted state, starts Host-owned login, controls transfers and devices, and renders plugin/credential/conflict restore review. Recovery keys remain CLI-only and executable plugins never run automatically.
+This client contribution adds **Account & Sync** to Web Settings. It shows redacted state, starts Host-owned login, controls transfers and devices, and reports automatic restoration of saved settings, API keys, and plugins. Recovery keys remain CLI-only; later merge conflicts still use the item-scoped review surface.
 
 ## Table of Contents
 
@@ -21,6 +21,8 @@ This client contribution adds **Account & Sync** to Web Settings. It shows redac
 ## Use this package
 
 Mount it in the Web client with the locale, settings-slot, and generated Remote services. The section appears under **Settings → Account & Sync**.
+
+The page distinguishes loading, unconfigured deployments, login progress, and Host failures. Refresh status retries the read after a failure or device approval. Mutations run one at a time; inactive devices cannot transfer or administer cloud data. Account or restore-plan changes clear prior selections, and lifecycle-script approval in review mode requires the corresponding plugin selection.
 
 ## Model Experience
 

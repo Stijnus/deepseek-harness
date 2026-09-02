@@ -5,7 +5,9 @@ import { AccountSyncSection, type AccountSyncProps } from '../src/client/Account
 import { en, type SyncLocaleKey } from '../src/client/locales.ts'
 import type { SyncPageSnapshot, SyncPageStore } from '../src/client/store.ts'
 
-afterEach(cleanup)
+afterEach(() => { cleanup(); vi.restoreAllMocks() })
+
+const device = { id: 'current', name: 'Current', platform: 'darwin', status: 'active' as const, createdAt: '2026-01-01T00:00:00Z', current: true }
 
 const t = ((key: SyncLocaleKey): string => en[key]) as AccountSyncProps['t']
 
@@ -52,7 +54,7 @@ describe('AccountSyncSection', () => {
   it('shows only restore metadata and forwards separate code, script, secret, and conflict approvals', () => {
     const apply = vi.fn(() => Promise.resolve())
     const controller = { apply } as unknown as SyncPageStore
-    const snapshot: SyncPageSnapshot = {
+    let snapshot: SyncPageSnapshot = {
       busy: false,
       error: undefined,
       devices: [],
@@ -60,6 +62,7 @@ describe('AccountSyncSection', () => {
         available: true,
         configured: true,
         authenticated: true,
+        device,
         state: 'idle',
         conflicts: 1,
         restartRequired: true,
@@ -100,15 +103,10 @@ describe('AccountSyncSection', () => {
         restartRequired: true,
       },
     }
-    render(
-      <AccountSyncSection
-        {...({
-          t,
-          controller,
-          useSnapshot: (selector: (value: SyncPageSnapshot) => unknown) => selector(snapshot),
-        } as unknown as AccountSyncProps)}
-      />,
-    )
+    const props = {
+      t, controller, useSnapshot: (selector: (value: SyncPageSnapshot) => unknown) => selector(snapshot),
+    } as unknown as AccountSyncProps
+    const view = render(<AccountSyncSection {...props} />)
     expect(screen.getByText(/sha512-reviewed/)).toBeTruthy()
     expect(screen.getByText(en.restart)).toBeTruthy()
     expect(document.body.textContent).not.toContain('actual-secret-value')
@@ -129,13 +127,24 @@ describe('AccountSyncSection', () => {
       allowLifecycleScriptsFor: ['web:@private/reviewed'],
       conflictResolutions: { 'skills:demo': 'remote' },
     })
+    snapshot = { ...snapshot, plan: structuredClone(snapshot.plan) }
+    view.rerender(<AccountSyncSection {...props} />)
+    expect(screen.getByLabelText<HTMLInputElement>(en.allowScripts).checked).toBe(true)
+    snapshot = { ...snapshot, plan: { ...snapshot.plan!, revision: 8 } }
+    view.rerender(<AccountSyncSection {...props} />)
+    expect(screen.getByLabelText<HTMLInputElement>(en.allowScripts).checked).toBe(false)
+    expect(screen.getByLabelText<HTMLInputElement>(`${en.plugins}: @private/reviewed`).checked).toBe(false)
+    expect(screen.getByLabelText<HTMLInputElement>(en.useRemote).checked).toBe(false)
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: en.apply }).disabled).toBe(true)
   })
 
   it('renders every state and device label and invokes signed-in controls', () => {
     const approve = vi.fn()
+    const push = vi.fn()
+    const pull = vi.fn()
     const deleteCloud = vi.fn()
     const controller = {
-      syncNow: vi.fn(), push: vi.fn(), pull: vi.fn(), logout: vi.fn(), revoke: vi.fn(),
+      syncNow: vi.fn(), push, pull, logout: vi.fn(), revoke: vi.fn(),
       approve, deleteCloud,
     } as unknown as SyncPageStore
     const base: SyncPageSnapshot = {
@@ -173,7 +182,9 @@ describe('AccountSyncSection', () => {
     fireEvent.click(screen.getByRole('button', { name: en.logout }))
     fireEvent.click(screen.getByRole('button', { name: en.approve }))
     fireEvent.click(screen.getAllByRole('button', { name: en.revoke })[0]!)
-    expect(approve).toHaveBeenCalledWith('pending')
+    expect(approve).not.toHaveBeenCalled()
+    expect(push).not.toHaveBeenCalled()
+    expect(pull).not.toHaveBeenCalled()
 
     for (const state of ['unavailable', 'signed-out', 'syncing', 'offline', 'error'] as const) {
       snapshot = { ...base, status: { ...base.status!, state } }
@@ -184,6 +195,8 @@ describe('AccountSyncSection', () => {
     snapshot = { ...base, status: { ...base.status!, state: 'idle', device: { ...base.status!.device!, status: 'active' } } }
     view.rerender(<AccountSyncSection {...props} />)
     fireEvent.click(screen.getByRole('button', { name: en.syncNow }))
+    fireEvent.click(screen.getByRole('button', { name: en.approve }))
+    expect(approve).toHaveBeenCalledWith('pending')
     vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true)
     fireEvent.click(screen.getByRole('button', { name: en.deleteCloud }))
     fireEvent.click(screen.getByRole('button', { name: en.deleteCloud }))
@@ -194,7 +207,7 @@ describe('AccountSyncSection', () => {
     const apply = vi.fn()
     const snapshot: SyncPageSnapshot = {
       busy: false, error: undefined, devices: [],
-      status: { available: true, configured: true, authenticated: true, state: 'idle', conflicts: 0, restartRequired: false },
+      status: { device, available: true, configured: true, authenticated: true, state: 'idle', conflicts: 0, restartRequired: false },
       plan: {
         revision: 9, harmlessFiles: [], credentials: [], restartRequired: false,
         plugins: [
@@ -224,13 +237,13 @@ describe('AccountSyncSection', () => {
     expect(screen.getByText(/hash · 12 B/)).toBeTruthy()
   })
 
-  it('shows unavailable deployments', () => {
+  it('shows loading before the first status response', () => {
     const snapshot: SyncPageSnapshot = { busy: true, error: undefined, devices: [], plan: undefined, status: undefined }
     render(<AccountSyncSection {...({
       t,
       controller: {},
       useSnapshot: (select: (value: SyncPageSnapshot) => unknown) => select(snapshot),
     } as unknown as AccountSyncProps)} />)
-    expect(screen.getByText(en.unavailable)).toBeTruthy()
+    expect(screen.getByRole('status').textContent).toBe(en.loading)
   })
 })

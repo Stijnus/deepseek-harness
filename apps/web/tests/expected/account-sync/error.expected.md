@@ -1,0 +1,42 @@
+- dialog "Settings":
+  - navigation:
+    - text: Settings
+    - button "General":
+      - img
+      - text: General
+    - button "Models":
+      - img
+      - text: Models
+    - button "Plugins":
+      - img
+      - text: Plugins
+    - button "Account & Sync":
+      - img
+      - text: Account & Sync
+    - button "Agent presets":
+      - img
+      - text: Agent presets
+  - button "Open configuration file"
+  - button "Close":
+    - img
+    - text: Close
+  - heading "Account & Sync" [level=2]
+  - paragraph: "Sign in to restore your setup on this computer: settings, saved API keys, skills, and plugins. Transfers are end-to-end encrypted."
+  - button "Refresh status"
+  - alert: "Sync operation failed: Secure storage is locked"
+  - paragraph: Private by design
+  - heading "Take your Harness setup with you" [level=3]
+  - paragraph: After sign-in and device approval, Harness automatically downloads your saved setup and installs your plugins. Your API keys stay encrypted during transfer.
+  - strong: End-to-end encrypted
+  - text: Supabase cannot read it
+  - strong: You approve devices
+  - text: New devices stay pending
+  - strong: Automatic setup
+  - text: Saved plugins and API keys follow you
+  - button "Sign in and sync with GitHub"
+  - paragraph: Uses your GitHub identity. We never access your repositories.
+  - text: or use email
+  - textbox "Email":
+    - /placeholder: you@company.com
+  - button "Send magic link" [disabled]
+  - paragraph: Secure storage must be available on this computer to enable sync.

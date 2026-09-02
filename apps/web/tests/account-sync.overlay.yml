@@ -1,0 +1,3 @@
+- id: sync-supabase
+  config:
+    watch: false
