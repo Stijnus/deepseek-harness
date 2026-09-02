@@ -27,6 +27,8 @@ English | [中文](README.zh.md)
 - A missing secure OS keychain disables a provider. Plaintext fallback storage violates this seam.
 - One-shot consumers can disable filesystem-triggered publication before an explicit transfer; this prevents their own restore writes from racing an automatic push without changing long-lived provider configuration.
 
+Providers may restore an authenticated first setup automatically after device approval or expose an item-scoped review. Sync now returns the pull result when a later merge conflict is pending; publication resumes only after conflict resolution. Push rejects unresolved review so CLI, browser, and automatic callers cannot replace an unresolved baseline.
+
 ## Model Experience
 
 None, as sync is a Host/account capability that registers no model-facing tools or prompt text.

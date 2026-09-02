@@ -74,7 +74,7 @@ export abstract class SyncService extends Service {
   /** End the local account session and remove its refresh state from secure storage. */
   abstract logout(): Promise<void>
   /**
-   * Pull the current head and then push a snapshot based on the accepted revision.
+   * Pull the current head and push local state only when no restore approval or conflict remains.
    * @returns completed transfer result.
    */
   abstract syncNow(): Promise<SyncRunResult>
@@ -85,7 +85,7 @@ export abstract class SyncService extends Service {
    */
   abstract disableAutomaticPush(): Promise<void>
   /**
-   * Create and atomically publish a local encrypted snapshot.
+   * Create and atomically publish a local encrypted snapshot; reject while restore review is pending.
    * @returns committed transfer result.
    */
   abstract push(): Promise<SyncRunResult>

@@ -403,7 +403,7 @@ export abstract class SettingsProvider extends Service {
    * @param ns - the namespace being written.
    * @param section - the complete merged user section to store.
    */
-  protected abstract persist(ns: SettingsNamespace, section: Record<string, unknown>): Promise<void>
+  protected abstract persist(ns: SettingsNamespace, section: Record<string, unknown> | undefined): Promise<void>
 
   /**
    * Register a namespace schema and receive its owner scope. The registration
@@ -617,16 +617,57 @@ export abstract class SettingsProvider extends Service {
     return this.write(parsedNs, ops, 'mutate', expectedRevision)
   }
 
+  /**
+   * Read all stored namespaces, including secrets and settings for uninstalled plugins.
+   * This Host-only value must be encrypted before leaving the machine and must never be returned over Remote.
+   * @returns detached stored settings document.
+   */
+  exportDocument(): Record<string, unknown> {
+    return structuredClone(this.document)
+  }
+
+  /**
+   * Restore one stored namespace, including an uninstalled plugin's settings.
+   * Registered owners validate immediately; absent owners validate when they register.
+   * @param ns - namespace to restore.
+   * @param section - complete stored section from an authenticated backup.
+   */
+  restore(ns: string, section: object): Promise<void> {
+    return this.write(parseSettingsNamespace(ns), section, 'replace', undefined, true)
+  }
+
+  /**
+   * Replace the complete stored document from an authenticated backup.
+   * Missing namespaces are deleted; registered owners resolve their defaults and base layers.
+   * @param document - complete raw namespace document to restore.
+   */
+  async restoreDocument(document: object): Promise<void> {
+    if (!isPlainObject(document)) throw new TypeError('restored settings document must be a plain object')
+    const incoming = new Map<SettingsNamespace, Record<string, unknown>>()
+    for (const [name, section] of Object.entries(document)) {
+      const ns = parseSettingsNamespace(name)
+      if (!isPlainObject(section)) throw new TypeError(`restored settings section "${ns}" must be a plain object`)
+      incoming.set(ns, section)
+    }
+    await Promise.all([
+      ...[...incoming].map(([ns, section]) => this.write(ns, section, 'replace', undefined, true)),
+      ...Object.keys(this.document)
+        .filter(name => !incoming.has(parseSettingsNamespace(name)))
+        .map(name => this.write(parseSettingsNamespace(name), undefined, 'delete', undefined, true)),
+    ])
+  }
+
   /** Validate a write, then queue it on the namespace's serialized write chain. */
   private write(
     ns: SettingsNamespace,
-    input: object,
-    mode: 'merge' | 'replace' | 'mutate',
+    input: object | undefined,
+    mode: 'merge' | 'replace' | 'mutate' | 'delete',
     expectedRevision?: number,
+    allowUnregistered = false,
   ): Promise<void> {
-    const verb = mode === 'merge' ? 'update' : mode === 'replace' ? 'replace' : 'mutate'
+    const verb = mode === 'merge' ? 'update' : mode === 'replace' ? 'replace' : mode === 'delete' ? 'delete' : 'mutate'
     const registration = this.registrations.get(ns)
-    if (registration === undefined) {
+    if (registration === undefined && !allowUnregistered) {
       throw new Error(`settings namespace "${ns}" is not registered`)
     }
     if (this.isStopped()) {
@@ -637,8 +678,10 @@ export abstract class SettingsProvider extends Service {
     }
     // A mutate's ops array is wrapped so one JSON-shape walk covers both
     // shapes; merge/replace carry the section itself.
-    let payload: Record<string, unknown>
-    if (mode === 'mutate') {
+    let payload: Record<string, unknown> | undefined
+    if (mode === 'delete') {
+      payload = undefined
+    } else if (mode === 'mutate') {
       payload = { ops: input }
     } else {
       if (!isPlainObject(input)) throw new TypeError(`settings ${verb} for "${ns}" must be a plain object`)
@@ -647,7 +690,7 @@ export abstract class SettingsProvider extends Service {
     // Snapshot at call time: the queue must never read a caller-owned object
     // the caller may keep mutating while the write waits its turn. The same
     // walk rejects values that JSON cannot preserve (see cloneJsonShaped).
-    const snapshot = cloneJsonShaped(payload, (label, path) =>
+    const snapshot = payload === undefined ? undefined : cloneJsonShaped(payload, (label, path) =>
       new TypeError(`settings ${verb} for "${ns}" must contain only JSON-compatible data (found ${label} at ${path})`))
     const previous = this.writeQueues.get(ns) ?? Promise.resolve()
     // Chain past a failed predecessor: one rejected write must not poison the
@@ -665,23 +708,27 @@ export abstract class SettingsProvider extends Service {
       // The revision check belongs HERE, not at call time: the queue orders
       // writes but cannot tell a fresh writer from one holding a snapshot
       // that a predecessor already superseded.
-      if (expectedRevision !== undefined && expectedRevision !== registration.revision) {
-        throw new SettingsConflictError(ns, expectedRevision, registration.revision)
+      if (expectedRevision !== undefined && expectedRevision !== registration?.revision) {
+        throw new SettingsConflictError(ns, expectedRevision, registration?.revision ?? 0)
       }
-      const section = mode === 'merge'
-        ? mergeLayers(current, snapshot) as Record<string, unknown>
-        : mode === 'replace'
-          ? snapshot
-          : (snapshot['ops'] as SettingsPathOp[]).reduce(applyPathOp, current)
-      const next = deepFreeze(this.resolve(registration.schema, registration.base, section, registration.validate))
+      const section = mode === 'delete'
+        ? undefined
+        : mode === 'merge'
+          ? mergeLayers(current, snapshot) as Record<string, unknown>
+          : mode === 'replace'
+            ? snapshot as Record<string, unknown>
+            : ((snapshot as Record<string, unknown>)['ops'] as SettingsPathOp[]).reduce(applyPathOp, current)
+      const next = registration === undefined ? undefined
+        : deepFreeze(this.resolve(registration.schema, registration.base, section, registration.validate))
       await this.persist(ns, section)
       // The write reached storage either way; the cache must say so. Commit
       // only when this registration is still the namespace owner — a fiber
       // disposed (or replaced) mid-persist must not receive the notification.
-      this.document[ns] = section
+      if (section === undefined) Reflect.deleteProperty(this.document, ns)
+      else this.document[ns] = section
       // TODO(settings-replacement-resync): Re-resolve any replacement registration
       // from this persisted section so an old in-flight write cannot leave it stale.
-      if (this.registrations.get(ns) === registration && !this.isStopped()) {
+      if (registration !== undefined && this.registrations.get(ns) === registration && !this.isStopped()) {
         this.bumpRevision(registration, current, section)
         this.commit(registration, next, 'update')
       }

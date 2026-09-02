@@ -84,6 +84,18 @@ describe('layering and reads', () => {
     vi.stubEnv('DSH_CRED_TEST', 'from-env')
     expect(await ctx.credentials.resolve(KEY)).toEqual({ value: 'from-env', source: 'env' })
     expect(await ctx.credentials.describe(KEY)).toEqual({ configured: true, source: 'env', writable: false })
+    expect(await ctx.credentials.listReferences()).toEqual([KEY])
+    expect(await ctx.credentials.readStoredReference(KEY)).toBe('from-file')
+  })
+
+  it('excludes an environment-only secret from provider-managed backup reads', async () => {
+    const dir = await tempDir()
+    const ctx = await boot({ path: join(dir, '.credentials.yaml'), watch: false })
+    vi.stubEnv('DSH_CRED_TEST', 'ambient-secret')
+
+    expect(await ctx.credentials.resolve(KEY)).toEqual({ value: 'ambient-secret', source: 'env' })
+    expect(await ctx.credentials.listReferences()).toEqual([])
+    expect(await ctx.credentials.readStoredReference(KEY)).toBeUndefined()
   })
 
   it('treats an empty environment value as absent, falling through to the file', async () => {

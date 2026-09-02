@@ -47,6 +47,14 @@ export class MemoryCredentials extends CredentialProvider {
       : { configured: true, kind: stored.kind, writable: true })
   }
 
+  override listReferences(): Promise<readonly CredentialRef[]> {
+    return Promise.resolve([])
+  }
+
+  override readStoredReference(_ref: CredentialRef): Promise<string | undefined> {
+    return Promise.resolve(undefined)
+  }
+
   override listRecords(): Promise<readonly CredentialRecordEntry[]> {
     return Promise.resolve([...this.records].map(([key, record]) => ({ key, kind: record.kind })))
   }

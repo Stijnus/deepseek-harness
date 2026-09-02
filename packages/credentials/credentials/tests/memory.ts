@@ -1,5 +1,5 @@
 import type { Context } from '@deepseek-ai/cordis'
-import { CredentialProvider } from '../src/index.ts'
+import { CredentialProvider, credentialRef } from '../src/index.ts'
 import type {
   CredentialInfo,
   CredentialKey,
@@ -65,6 +65,14 @@ export class MemoryCredentials extends CredentialProvider {
     return Promise.resolve(stored === undefined
       ? { configured: false, writable: true }
       : { configured: true, kind: stored.kind, writable: true })
+  }
+
+  override listReferences(): Promise<readonly CredentialRef[]> {
+    return Promise.resolve([...this.store.keys()].map(credentialRef))
+  }
+
+  override readStoredReference(ref: CredentialRef): Promise<string | undefined> {
+    return Promise.resolve(this.store.get(ref))
   }
 
   override listRecords(): Promise<readonly CredentialRecordEntry[]> {

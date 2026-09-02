@@ -182,7 +182,7 @@ export class FileSettingsProvider extends SettingsProvider {
     return doc
   }
 
-  protected persist(ns: SettingsNamespace, section: Record<string, unknown>): Promise<void> {
+  protected persist(ns: SettingsNamespace, section: Record<string, unknown> | undefined): Promise<void> {
     // One document backs every namespace, so writes from different namespace
     // queues serialize with each other and with watcher reloads on the one
     // operation chain: each render must see the text the previous operation
@@ -208,7 +208,7 @@ export class FileSettingsProvider extends SettingsProvider {
     })
   }
 
-  private async persistSection(ns: SettingsNamespace, section: Record<string, unknown>): Promise<void> {
+  private async persistSection(ns: SettingsNamespace, section: Record<string, unknown> | undefined): Promise<void> {
     // The writer lock's exclusive create needs the parent to exist before
     // writeFileAtomic gets its own chance to create it.
     // 0700: the harness home holds user-private documents.
@@ -345,25 +345,27 @@ export class FileSettingsProvider extends SettingsProvider {
    * delete — so comments inside the section survive edits to their siblings,
    * not just comments outside it.
    */
-  private renderYaml(ns: SettingsNamespace, section: Record<string, unknown>): string {
+  private renderYaml(ns: SettingsNamespace, section: Record<string, unknown> | undefined): string {
     if (this.text === undefined) {
-      return new Document({ [ns]: section }).toString()
+      return new Document(section === undefined ? {} : { [ns]: section }).toString()
     }
     // this.text only ever caches content that parsed successfully, so this
     // re-parse (for the mutable comment-preserving tree) cannot fail, and
     // parse() already rejected any non-map root.
     const document = parseDocument(this.text)
     const root: unknown = document.toJS()
-    patchNode(document, [ns], isMapLike(root) ? root[ns] : undefined, section)
+    if (section === undefined) document.deleteIn([ns])
+    else patchNode(document, [ns], isMapLike(root) ? root[ns] : undefined, section)
     return document.toString()
   }
 
   /** Render the next JSON text by replacing one namespace key. */
-  private renderJson(ns: SettingsNamespace, section: Record<string, unknown>): string {
+  private renderJson(ns: SettingsNamespace, section: Record<string, unknown> | undefined): string {
     const root = this.text === undefined
       ? {}
       : this.parse(this.text)
-    root[ns] = section
+    if (section === undefined) Reflect.deleteProperty(root, ns)
+    else root[ns] = section
     return `${JSON.stringify(root, null, 2)}\n`
   }
 }

@@ -713,9 +713,21 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'abstract listRecords(): Promise<readonly CredentialRecordEntry[]>',
-        description: 'Enumerate every stored record\'s address and tag. Unlike the reference half, which has no enumeration because configuration surfaces learn which references exist from settings schemas, records have no such discovery path: a surface that cannot list them cannot show what a user is authorized for, nor find an orphan left by an uninstalled plugin.',
+        description: 'Enumerate every stored record\'s address and tag. A configuration surface uses this to show what a user authorized and find an orphan left by an uninstalled plugin.',
         parameters: [],
         returns: 'every stored record, values excluded.',
+      },
+      {
+        signature: 'abstract listReferences(): Promise<readonly CredentialRef[]>',
+        description: 'Enumerate provider-managed scalar references without their values; excludes ambient environment discovery.',
+        parameters: [],
+        returns: 'stored reference names available for encrypted account backup.',
+      },
+      {
+        signature: 'abstract readStoredReference(ref: CredentialRef): Promise<string | undefined>',
+        description: 'Read one provider-managed scalar value without consulting environment layers.',
+        parameters: [{ name: 'ref', description: 'stored reference to read.' }],
+        returns: 'stored secret, or undefined when only an ambient source provides it.',
       },
       {
         signature: 'abstract modifyRecord( key: CredentialKey, mutate: (current: CredentialRecord | undefined) => Promise<CredentialRecord | undefined>, ): Promise<CredentialRecord | undefined>',
@@ -1963,6 +1975,22 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'ns', description: 'the registered namespace to edit.' }, { name: 'ops', description: 'ordered path edits; later ops observe earlier ones.' }, { name: 'expectedRevision', description: 'the descriptor `revision` the caller read; a namespace that moved past it rejects with {@link SettingsConflictError}.' }],
         throws: ['{TypeError} when `ns` is not a lowercase hyphenated identifier.'],
       },
+      {
+        signature: 'exportDocument(): Record<string, unknown>',
+        description: 'Read all stored namespaces, including secrets and settings for uninstalled plugins. This Host-only value must be encrypted before leaving the machine and must never be returned over Remote.',
+        parameters: [],
+        returns: 'detached stored settings document.',
+      },
+      {
+        signature: 'restore(ns: string, section: object): Promise<void>',
+        description: 'Restore one stored namespace, including an uninstalled plugin\'s settings. Registered owners validate immediately; absent owners validate when they register.',
+        parameters: [{ name: 'ns', description: 'namespace to restore.' }, { name: 'section', description: 'complete stored section from an authenticated backup.' }],
+      },
+      {
+        signature: 'async restoreDocument(document: object): Promise<void>',
+        description: 'Replace the complete stored document from an authenticated backup. Missing namespaces are deleted; registered owners resolve their defaults and base layers.',
+        parameters: [{ name: 'document', description: 'complete raw namespace document to restore.' }],
+      },
     ],
   },
   {
@@ -2361,7 +2389,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'abstract syncNow(): Promise<SyncRunResult>',
-        description: 'Pull the current head and then push a snapshot based on the accepted revision.',
+        description: 'Pull the current head and push local state only when no restore approval or conflict remains.',
         parameters: [],
         returns: 'completed transfer result.',
       },
@@ -2372,7 +2400,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'abstract push(): Promise<SyncRunResult>',
-        description: 'Create and atomically publish a local encrypted snapshot.',
+        description: 'Create and atomically publish a local encrypted snapshot; reject while restore review is pending.',
         parameters: [],
         returns: 'committed transfer result.',
       },

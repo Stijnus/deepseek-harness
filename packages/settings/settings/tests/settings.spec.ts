@@ -22,8 +22,9 @@ class BareProvider extends SettingsProvider {
     return Promise.resolve(structuredClone(this.doc))
   }
 
-  protected persist(ns: SettingsNamespace, section: Record<string, unknown>): Promise<void> {
-    this.doc[ns] = structuredClone(section)
+  protected persist(ns: SettingsNamespace, section: Record<string, unknown> | undefined): Promise<void> {
+    if (section === undefined) Reflect.deleteProperty(this.doc, ns)
+    else this.doc[ns] = structuredClone(section)
     return Promise.resolve()
   }
 }
@@ -64,6 +65,52 @@ describe('provider metadata', () => {
     const { ctx } = await boot()
     expect(ctx.settings.documentPath).toBeUndefined()
     await expect(ctx.settings.prepareDocument()).resolves.toBeUndefined()
+  })
+
+  it('exports a detached raw document including unregistered settings and secrets', async () => {
+    const { ctx, provider } = await boot({
+      doc: {
+        'missing-plugin': { apiKey: 'secret', enabled: true },
+      },
+    })
+
+    const exported = ctx.settings.exportDocument()
+    expect(exported).toEqual({ 'missing-plugin': { apiKey: 'secret', enabled: true } })
+    ;(exported['missing-plugin'] as Record<string, unknown>)['apiKey'] = 'changed'
+    expect(provider.doc).toEqual({ 'missing-plugin': { apiKey: 'secret', enabled: true } })
+  })
+
+  it('restores an unregistered namespace for its owner to validate when installed', async () => {
+    const { ctx, provider } = await boot()
+
+    await ctx.settings.restore('ui-theme', { theme: 'light', fontSize: 18 })
+    expect(provider.doc).toEqual({ 'ui-theme': { theme: 'light', fontSize: 18 } })
+
+    const scope = ctx.settings.register('ui-theme', ThemeSchema)
+    expect(scope.get()).toEqual({ theme: 'light', fontSize: 18 })
+  })
+
+  it('validates a restored section immediately when its owner is registered', async () => {
+    const { ctx, provider } = await boot()
+    ctx.settings.register('ui-theme', ThemeSchema)
+
+    await expect(ctx.settings.restore('ui-theme', { theme: 'blue' })).rejects.toThrow()
+    expect(provider.doc).toEqual({})
+  })
+
+  it('replaces the complete document and removes settings absent from the backup', async () => {
+    const { ctx, provider } = await boot({
+      doc: {
+        'ui-theme': { theme: 'light', fontSize: 18 },
+        'removed-plugin': { token: 'old-secret' },
+      },
+    })
+    const scope = ctx.settings.register('ui-theme', ThemeSchema)
+
+    await ctx.settings.restoreDocument({ 'ui-theme': { theme: 'dark' } })
+
+    expect(provider.doc).toEqual({ 'ui-theme': { theme: 'dark' } })
+    expect(scope.get()).toEqual({ theme: 'dark', fontSize: 14 })
   })
 })
 

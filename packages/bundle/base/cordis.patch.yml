@@ -105,6 +105,7 @@
       config:
         supabaseUrl: !!js "process.env.DSH_SUPABASE_URL ?? 'https://ivqvlmirmukovbrzlvxf.supabase.co'"
         publishableKey: !!js "process.env.DSH_SUPABASE_PUBLISHABLE_KEY ?? 'sb_publishable_Dqne1pRq6k3yJIMQZPtLqw_wXytRCsD'"
+        credentialReferences: [DEEPSEEK_API_KEY]
 
     # The pi-ai multi-provider twin, mounted dormant: zero routes (and no extra
     # models in the picker) until a `llm-pi-ai:` settings section supplies provider

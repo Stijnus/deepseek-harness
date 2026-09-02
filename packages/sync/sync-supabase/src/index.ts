@@ -12,9 +12,9 @@ import { parse as parseYaml } from 'yaml'
 import { Context } from '@deepseek-ai/cordis'
 import Schema from '@deepseek-ai/schemastery'
 import { writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
+import type {} from '@deepseek-ai/dsh-settings'
 import { credentialRef, parseCredentialKey } from '@deepseek-ai/dsh-credentials'
 import { resolveDshHome } from '@deepseek-ai/dsh-home-paths'
-import type { SettingsDescriptor } from '@deepseek-ai/dsh-settings'
 import {
   assertSnapshotAdvance,
   canonicalJson,
@@ -45,6 +45,7 @@ import type {
   SyncManifestV1,
   SyncPortableCredential,
   SyncPortableFile,
+  SyncPluginDescriptor,
   SyncRestoreApproval,
   SyncRestorePlan,
   SyncRunResult,
@@ -92,6 +93,10 @@ export interface Config {
   readonly credentialReferences?: string[]
   /** Individually opted-in structured credential record keys. */
   readonly credentialRecords?: string[]
+  /** Restore authenticated setup automatically, or retain per-item review. */
+  readonly restoreMode?: 'automatic' | 'review'
+  /** Interval for checking sign-in, device approval, and encrypted account changes. */
+  readonly syncIntervalMs?: number
   /** Whether portable local roots trigger settled automatic pushes. */
   readonly watch?: boolean
 }
@@ -102,6 +107,7 @@ interface LocalSyncState {
   readonly baseline?: SyncManifestV1
   readonly lastSyncAt?: string
   readonly restartRequired?: boolean
+  readonly publishedHash?: string
 }
 
 interface ActiveMaterial {
@@ -183,7 +189,17 @@ function snapshotAad(metadata: Omit<SyncSnapshotMetadata, 'ciphertextHash' | 'cr
 }
 
 function redactedBaseline(manifest: SyncManifestV1): SyncManifestV1 {
-  return { ...manifest, credentials: [] }
+  return { ...manifest, credentials: [], settings: manifest.settings.map(file => ({ ...file, content: '' })) }
+}
+
+function comparablePlugin(plugin: SyncPluginDescriptor | undefined): string {
+  if (plugin === undefined) return canonicalJson(null)
+  return canonicalJson({
+    ...plugin,
+    source: plugin.source.kind === 'private-bundle'
+      ? { ...plugin.source, blobId: plugin.source.sha256 }
+      : plugin.source,
+  })
 }
 
 /** End-to-end encrypted Supabase sync provider. */
@@ -206,9 +222,11 @@ export class SupabaseSyncProvider extends SyncService {
       .default(25 * 1024 * 1024),
     categories: Schema.array(
       Schema.union(['profiles', 'plugins', 'skills', 'presets', 'settings', 'credentials']),
-    ).default(['profiles', 'plugins', 'skills', 'presets', 'settings']),
+    ).default(['profiles', 'plugins', 'skills', 'presets', 'settings', 'credentials']),
     credentialReferences: Schema.array(Schema.string()).default([]),
     credentialRecords: Schema.array(Schema.string()).default([]),
+    restoreMode: Schema.union(['automatic', 'review']).default('automatic'),
+    syncIntervalMs: Schema.number().min(1000).default(30_000),
     watch: Schema.boolean().default(true),
   }) as unknown as Schema<Config>
 
@@ -226,14 +244,23 @@ export class SupabaseSyncProvider extends SyncService {
     maxManifestBytes: number
   }
   private initialRecoveryKey: string | undefined
+  private loginError: string | undefined
   private callbackServer: Server | undefined
   private callbackTimer: ReturnType<typeof setTimeout> | undefined
   private watcher: FSWatcher | undefined
   private settleTimer: ReturnType<typeof setTimeout> | undefined
   private unsubscribe: (() => void) | undefined
+  private subscribedUser: string | undefined
   private pendingPlan: SyncRestorePlan | undefined
   private pendingManifest: SyncManifestV1 | undefined
+  private pendingAccepted: { metadata: SyncSnapshotMetadata; snapshotId: string } | undefined
   private running = false
+  private readonly lifetime = new AbortController()
+  private automaticEnabled = false
+  private automaticTask: Promise<void> | undefined
+  private automaticTimer: ReturnType<typeof setTimeout> | undefined
+  private readonly restoreMode: 'automatic' | 'review'
+  private readonly syncIntervalMs: number
 
   constructor(
     ctx: Context,
@@ -244,11 +271,13 @@ export class SupabaseSyncProvider extends SyncService {
     const hasUrl = typeof config.supabaseUrl === 'string' && config.supabaseUrl.length > 0
     const hasKey = typeof config.publishableKey === 'string' && config.publishableKey.length > 0
     if (hasUrl !== hasKey) throw new Error('sync-supabase: supabaseUrl and publishableKey must be configured together')
+    this.restoreMode = config.restoreMode ?? 'automatic'
+    this.syncIntervalMs = config.syncIntervalMs ?? 30_000
     this.dshHome = resolveDshHome(config.dshHome)
     this.callbackPath = config.callbackPath ?? '/auth/sync/callback'
     if (!/^\/[A-Za-z0-9/_-]+$/.test(this.callbackPath))
       throw new Error('sync-supabase: callbackPath must be an absolute URL path')
-    this.categories = config.categories ?? ['profiles', 'plugins', 'skills', 'presets', 'settings']
+    this.categories = config.categories ?? ['profiles', 'plugins', 'skills', 'presets', 'settings', 'credentials']
     this.settleMs = config.settleMs ?? 1500
     this.limits = {
       maxItems: config.maxItems ?? 10_000,
@@ -263,11 +292,19 @@ export class SupabaseSyncProvider extends SyncService {
         ? new SupabaseSyncBackend(config.supabaseUrl, config.publishableKey, new SupabaseKeyringStorage(this.storage))
         : undefined)
     this.statePath = join(this.dshHome, 'sync', 'state.json')
-    if (this.backend !== undefined && config.watch !== false) this.startWatcher()
+    if (this.backend !== undefined && config.watch !== false) {
+      this.startWatcher()
+      ctx.inject(['settings', 'credentials'], () => {
+        this.automaticEnabled = true
+        this.startAutomaticSync()
+        return () => this.disableAutomaticPush()
+      })
+      ctx.on('credentials/reference-updated', () => { this.scheduleSync() })
+      ctx.on('credentials/record-updated', () => { this.scheduleSync() })
+      ctx.on('settings/document-updated', () => { this.scheduleSync() })
+    }
     ctx.effect(
-      () => () => {
-        this.close()
-      },
+      () => () => this.close(),
       'sync-supabase teardown',
     )
   }
@@ -304,11 +341,22 @@ export class SupabaseSyncProvider extends SyncService {
           path,
         ),
     })
-    this.watcher.on('all', () => {
-      if (this.settleTimer !== undefined) clearTimeout(this.settleTimer)
-      this.settleTimer = setTimeout(() => {
-        void this.autoPush()
-      }, this.settleMs)
+    this.watcher.on('all', () => { this.scheduleSync() })
+  }
+
+  private scheduleSync(): void {
+    if (!this.automaticEnabled || this.running || this.lifetime.signal.aborted) return
+    if (this.settleTimer !== undefined) clearTimeout(this.settleTimer)
+    this.settleTimer = setTimeout(() => { this.startAutomaticSync() }, this.settleMs)
+  }
+
+  private startAutomaticSync(): void {
+    if (this.automaticTask !== undefined || this.lifetime.signal.aborted) return
+    if (this.automaticTimer !== undefined) clearTimeout(this.automaticTimer)
+    this.automaticTask = this.autoPush().finally(() => {
+      this.automaticTask = undefined
+      if (!this.lifetime.signal.aborted && this.automaticEnabled)
+        this.automaticTimer = setTimeout(() => { this.startAutomaticSync() }, this.syncIntervalMs)
     })
   }
 
@@ -316,13 +364,17 @@ export class SupabaseSyncProvider extends SyncService {
     if (this.running) return
     try {
       const status = await this.status()
-      if (status.state === 'idle') await this.push()
+      if (status.authenticated && status.device?.status === 'active') await this.syncNow()
     } catch (error) {
-      this.ctx.logger.warn(`sync automatic push failed: ${message(error)}`)
+      this.loginError = message(error)
+      this.ctx.logger.warn(`sync automatic transfer failed: ${message(error)}`)
     }
   }
 
   async disableAutomaticPush(): Promise<void> {
+    this.automaticEnabled = false
+    if (this.automaticTimer !== undefined) clearTimeout(this.automaticTimer)
+    this.automaticTimer = undefined
     if (this.settleTimer !== undefined) clearTimeout(this.settleTimer)
     this.settleTimer = undefined
     const watcher = this.watcher
@@ -330,10 +382,11 @@ export class SupabaseSyncProvider extends SyncService {
     await watcher?.close()
   }
 
-  private close(): void {
-    void this.disableAutomaticPush().catch((error: unknown) => {
-      this.ctx.logger.warn(`sync filesystem watcher cleanup failed: ${message(error)}`)
-    })
+  private async close(): Promise<void> {
+    this.lifetime.abort()
+    if (this.automaticTimer !== undefined) clearTimeout(this.automaticTimer)
+    await this.disableAutomaticPush()
+    await this.automaticTask
     this.unsubscribe?.()
     this.clearCallbackServer()
     void this.storage.delete(OAUTH_STATE).catch((error: unknown) => {
@@ -358,6 +411,7 @@ export class SupabaseSyncProvider extends SyncService {
       this.ctx.logger.info('superseding the previous sync login attempt')
       await this.clearPendingLogin()
     }
+    this.loginError = undefined
     const state = randomBytes(32).toString('base64url')
     await this.storage.set(OAUTH_STATE, state)
     this.callbackServer = createServer((request, response) => {
@@ -382,6 +436,7 @@ export class SupabaseSyncProvider extends SyncService {
       throw error
     }
     this.callbackTimer = setTimeout(() => {
+      this.loginError = 'sync login attempt expired; start sign-in again'
       this.ctx.logger.info('sync login attempt expired')
       void this.clearPendingLogin().catch((error: unknown) => {
         this.ctx.logger.warn(`sync login state cleanup failed: ${message(error)}`)
@@ -403,9 +458,11 @@ export class SupabaseSyncProvider extends SyncService {
       if (code === null || code.length === 0) throw new Error('sync login callback has no authorization code')
       await this.requireBackend().exchangeCode(code)
       await this.ensureEnrollment()
+      this.startAutomaticSync()
       this.ctx.emit('sync/status', await this.status())
     } catch (error) {
-      this.ctx.logger.error(`sync login callback failed: ${message(error)}`)
+      this.loginError = message(error)
+      this.ctx.logger.error(`sync login callback failed: ${this.loginError}`)
     } finally {
       await this.clearPendingLogin()
     }
@@ -451,6 +508,7 @@ export class SupabaseSyncProvider extends SyncService {
         identity.installationId,
         identity.reauthVerifier,
       )
+      await this.saveState({})
       await this.storage.set(VAULT_ID, initialized.vaultId)
       await this.storage.set(DEVICE_ID, initialized.deviceId)
       await this.storage.set(VAULT_KEY, Buffer.from(vaultKey).toString('base64url'))
@@ -460,6 +518,14 @@ export class SupabaseSyncProvider extends SyncService {
     }
     const vaultId = state.vaultId
     if (vaultId === undefined) throw new Error('sync enrollment returned no vault id')
+    const previous = await this.localState()
+    if (previous.accepted !== undefined && previous.accepted.vaultId !== vaultId) {
+      await this.storage.delete(VAULT_KEY)
+      await this.saveState({})
+      this.pendingPlan = undefined
+      this.pendingManifest = undefined
+      this.pendingAccepted = undefined
+    }
     let deviceId = state.deviceId
     if (deviceId === undefined) {
       deviceId = await backend.enrollDevice({
@@ -483,7 +549,9 @@ export class SupabaseSyncProvider extends SyncService {
   }
 
   private subscribe(userId: string): void {
+    if (this.subscribedUser === userId) return
     this.unsubscribe?.()
+    this.subscribedUser = userId
     this.unsubscribe = this.requireBackend().subscribeToHead(userId, () => {
       void this.pull().catch((error: unknown) => {
         this.ctx.logger.warn(`sync realtime pull failed: ${message(error)}`)
@@ -529,7 +597,8 @@ export class SupabaseSyncProvider extends SyncService {
           available: true,
           configured: true,
           authenticated: false,
-          state: 'signed-out',
+          state: this.loginError === undefined ? 'signed-out' : 'error',
+          ...(this.loginError === undefined ? {} : { lastError: this.loginError }),
           conflicts: 0,
           restartRequired: false,
         }
@@ -553,7 +622,8 @@ export class SupabaseSyncProvider extends SyncService {
         authenticated: true,
         account: { id: user.id, ...(user.email === undefined ? {} : { email: user.email }) },
         ...(current === undefined ? {} : { device: current }),
-        state: enrollment.deviceStatus === 'active' ? 'idle' : 'pending',
+        state: this.running ? 'syncing' : enrollment.deviceStatus === 'active' ? 'idle' : 'pending',
+        ...(this.loginError === undefined ? {} : { lastError: this.loginError }),
         ...(state.accepted === undefined ? {} : { headRevision: state.accepted.revision }),
         ...(state.lastSyncAt === undefined ? {} : { lastSyncAt: state.lastSyncAt }),
         conflicts: this.pendingPlan?.conflicts.length ?? 0,
@@ -625,23 +695,26 @@ export class SupabaseSyncProvider extends SyncService {
   }
 
   async logout(): Promise<void> {
+    await this.clearPendingLogin()
     await this.requireBackend().logout()
     await Promise.all([this.storage.delete(VAULT_KEY), this.storage.delete(VAULT_ID), this.storage.delete(DEVICE_ID)])
     this.unsubscribe?.()
     this.unsubscribe = undefined
+    this.subscribedUser = undefined
     this.pendingPlan = undefined
     this.pendingManifest = undefined
+    this.pendingAccepted = undefined
+    this.initialRecoveryKey = undefined
+    this.loginError = undefined
   }
 
   private portableSettings(): Promise<SyncPortableFile[]> {
     const settings = this.ctx.get('settings')
     if (settings === undefined) return Promise.resolve([])
-    const sections = Object.fromEntries(
-      settings.describe({ redactSecrets: true }).map((value: SettingsDescriptor) => [value.ns, value.user ?? {}]),
-    )
+    const sections = settings.exportDocument()
     const bytes = Buffer.from(`${JSON.stringify(sections, null, 2)}\n`)
     return Promise.resolve([
-      { path: 'settings.redacted.json', sha256: sha256(bytes), content: bytes.toString('base64') },
+      { path: 'settings.json', sha256: sha256(bytes), content: bytes.toString('base64') },
     ])
   }
 
@@ -653,20 +726,17 @@ export class SupabaseSyncProvider extends SyncService {
     if (provider === undefined || !this.categories.includes('credentials')) return { selections: [], credentials: [] }
     const credentials: SyncPortableCredential[] = []
     const selections: SyncCredentialSelection[] = []
-    for (const name of this.config.credentialReferences ?? []) {
+    const references = new Set([...(await provider.listReferences()), ...(this.config.credentialReferences ?? [])])
+    for (const name of references) {
       const ref = credentialRef(name)
       selections.push({ key: name, kind: 'reference', selected: true })
-      const resolved = await provider.resolve(ref)
-      if (
-        resolved !== undefined &&
-        resolved.source !== 'env' &&
-        resolved.source !== 'project-env' &&
-        resolved.source !== 'user-env'
-      ) {
-        credentials.push({ key: name, kind: 'reference', value: resolved.value, updatedAt: new Date().toISOString() })
+      const value = await provider.readStoredReference(ref)
+      if (value !== undefined) {
+        credentials.push({ key: name, kind: 'reference', value, updatedAt: new Date().toISOString() })
       }
     }
-    for (const name of this.config.credentialRecords ?? []) {
+    const records = new Set([...(await provider.listRecords()).map(entry => entry.key), ...(this.config.credentialRecords ?? [])])
+    for (const name of records) {
       const key = parseCredentialKey(name)
       selections.push({ key: name, kind: 'record', selected: true })
       const record = await provider.readRecord(key)
@@ -674,6 +744,19 @@ export class SupabaseSyncProvider extends SyncService {
         credentials.push({ key: name, kind: record.kind, value: record as never, updatedAt: new Date().toISOString() })
     }
     return { selections, credentials }
+  }
+
+  private manifestHash(manifest: SyncManifestV1, key: Uint8Array): string {
+    const { createdAt: _createdAt, sourceDeviceId: _sourceDeviceId, ...contents } = manifest
+    const comparable = {
+      ...contents,
+      credentials: manifest.credentials.map(({ updatedAt: _updatedAt, ...credential }) => credential),
+      profiles: manifest.profiles.map(profile => ({ ...profile, plugins: profile.plugins.map(plugin => ({
+        ...plugin, source: plugin.source.kind === 'private-bundle'
+          ? { ...plugin.source, blobId: plugin.source.sha256 } : plugin.source,
+      })) })),
+    }
+    return vaultContentId(key, sha256(Buffer.from(canonicalJson(comparable))))
   }
 
   private async collect(material: ActiveMaterial): Promise<CollectedSyncManifest> {
@@ -689,15 +772,51 @@ export class SupabaseSyncProvider extends SyncService {
     })
   }
 
+  private needsReview(): boolean {
+    const plan = this.pendingPlan
+    return plan !== undefined && (plan.plugins.length > 0 || plan.credentials.length > 0 || plan.conflicts.length > 0)
+  }
+
+  private async operation<T>(run: () => Promise<T>): Promise<T> {
+    if (this.running) throw new Error('a sync operation is already running')
+    this.running = true
+    try { return await run() } finally { this.running = false }
+  }
+
+  private async restoreIncoming(): Promise<SyncRunResult> {
+    const firstRestore = (await this.localState()).accepted === undefined
+    const pulled = await this.pullSnapshot()
+    const plan = this.pendingPlan
+    if (plan !== undefined && (!this.needsReview() || (this.restoreMode === 'automatic' && (firstRestore || plan.conflicts.length === 0)))) {
+      return this.applyReviewedRestore({
+        revision: plan.revision,
+        pluginIds: plan.plugins.map(action => `${action.profileId}:${action.plugin.name}`),
+        credentialKeys: plan.credentials.map(item => item.key),
+        allowLifecycleScriptsFor: plan.plugins.filter(action => action.requiresScripts).map(action => `${action.profileId}:${action.plugin.name}`),
+        conflictResolutions: Object.fromEntries(plan.conflicts.map(conflict => [conflict.id, 'remote' as const])),
+      })
+    }
+    return pulled
+  }
+
   async syncNow(): Promise<SyncRunResult> {
-    await this.pull()
-    return this.push()
+    return this.operation(async () => {
+      const pulled = await this.restoreIncoming()
+      if (this.needsReview()) return pulled
+      const pushed = await this.pushSnapshot()
+      this.loginError = undefined
+      return { ...pushed, direction: 'both' }
+    })
   }
 
   async push(): Promise<SyncRunResult> {
-    if (this.running) throw new Error('a sync operation is already running')
-    this.running = true
+    return this.operation(() => this.pushSnapshot())
+  }
+
+  private async pushSnapshot(): Promise<SyncRunResult> {
+    if (this.needsReview()) throw new Error('review the pending restore before pushing local state')
     const uploaded: string[] = []
+    let committed = false
     try {
       const backend = this.requireBackend()
       const material = await this.active()
@@ -712,6 +831,9 @@ export class SupabaseSyncProvider extends SyncService {
         throw new Error('remote sync head does not match the locally accepted snapshot')
       }
       const collected = await this.collect(material)
+      const publishedHash = this.manifestHash(collected.manifest, material.vaultKey)
+      if (state.publishedHash === publishedHash)
+        return { direction: 'push', revision: head.revision, status: await this.status() }
       const opaqueByHash = new Map(
         collected.privateBlobs.map(blob => [blob.sha256, vaultContentId(material.vaultKey, blob.sha256)]),
       )
@@ -775,78 +897,79 @@ export class SupabaseSyncProvider extends SyncService {
         blobPath: path,
         ...(head.snapshotId === undefined ? {} : { parentSnapshotId: head.snapshotId }),
       })
+      committed = true
       const lastSyncAt = new Date().toISOString()
       await this.saveState({
         accepted: metadata,
         acceptedSnapshotId: snapshotId,
         baseline: redactedBaseline(manifest),
+        publishedHash,
         lastSyncAt,
         ...(state.restartRequired === undefined ? {} : { restartRequired: state.restartRequired }),
       })
       return { direction: 'push', revision, status: await this.status() }
     } catch (error) {
       try {
-        await this.backend?.deleteBlobs(uploaded)
+        if (!committed) await this.backend?.deleteBlobs(uploaded)
       } catch {
         /* orphan cleanup is best effort */
       }
       throw error
-    } finally {
-      this.running = false
     }
   }
 
   async pull(): Promise<SyncRunResult> {
-    if (this.running) throw new Error('a sync operation is already running')
-    this.running = true
-    try {
-      const backend = this.requireBackend()
-      const material = await this.active()
-      let state = await this.localState()
-      const snapshots = await backend.snapshotsAfter(state.accepted?.revision ?? 0)
-      let latest: SyncManifestV1 | undefined
-      for (const snapshot of snapshots) {
-        if (!verifySnapshotMetadata(snapshot.metadata, snapshot.signature, snapshot.signingPublicKey))
-          throw new Error('sync snapshot signature is invalid')
-        if (snapshotMetadataHash(snapshot.metadata) !== snapshot.metadataHash)
-          throw new Error('sync snapshot metadata hash is invalid')
-        assertSnapshotAdvance(state.accepted, snapshot.metadata)
-        const bytes = await backend.download(snapshot.blobPath)
-        if (sha256(bytes) !== snapshot.metadata.ciphertextHash)
-          throw new Error('sync snapshot ciphertext hash is invalid')
-        const encrypted = JSON.parse(Buffer.from(bytes).toString('utf8')) as EncryptedSyncObject
-        const aad = snapshotAad({
-          vaultId: snapshot.metadata.vaultId,
-          revision: snapshot.metadata.revision,
-          generation: snapshot.metadata.generation,
-          parentHash: snapshot.metadata.parentHash,
-          authorDeviceId: snapshot.metadata.authorDeviceId,
-        })
-        const plaintext = decryptSyncObject(material.vaultKey, `snapshot:${snapshot.id}`, encrypted, aad)
-        const manifest = JSON.parse(Buffer.from(plaintext).toString('utf8')) as SyncManifestV1
-        const manifestVersion: unknown = manifest.version
-        if (manifestVersion !== 1) throw new Error(`unsupported sync manifest version ${String(manifestVersion)}`)
-        latest = manifest
-        state = { ...state, accepted: snapshot.metadata, acceptedSnapshotId: snapshot.id }
+    return this.operation(() => this.restoreIncoming())
+  }
+
+  private async pullSnapshot(): Promise<SyncRunResult> {
+    const backend = this.requireBackend()
+    const material = await this.active()
+    let state = await this.localState()
+    const snapshots = await backend.snapshotsAfter(state.accepted?.revision ?? 0)
+    let latest: SyncManifestV1 | undefined
+    for (const snapshot of snapshots) {
+      if (!verifySnapshotMetadata(snapshot.metadata, snapshot.signature, snapshot.signingPublicKey))
+        throw new Error('sync snapshot signature is invalid')
+      if (snapshotMetadataHash(snapshot.metadata) !== snapshot.metadataHash)
+        throw new Error('sync snapshot metadata hash is invalid')
+      assertSnapshotAdvance(state.accepted, snapshot.metadata)
+      const bytes = await backend.download(snapshot.blobPath)
+      if (sha256(bytes) !== snapshot.metadata.ciphertextHash)
+        throw new Error('sync snapshot ciphertext hash is invalid')
+      const encrypted = JSON.parse(Buffer.from(bytes).toString('utf8')) as EncryptedSyncObject
+      const aad = snapshotAad({
+        vaultId: snapshot.metadata.vaultId,
+        revision: snapshot.metadata.revision,
+        generation: snapshot.metadata.generation,
+        parentHash: snapshot.metadata.parentHash,
+        authorDeviceId: snapshot.metadata.authorDeviceId,
+      })
+      const plaintext = decryptSyncObject(material.vaultKey, `snapshot:${snapshot.id}`, encrypted, aad)
+      const manifest = JSON.parse(Buffer.from(plaintext).toString('utf8')) as SyncManifestV1
+      const manifestVersion: unknown = manifest.version
+      if (manifestVersion !== 1) throw new Error(`unsupported sync manifest version ${String(manifestVersion)}`)
+      latest = manifest
+      state = { ...state, accepted: snapshot.metadata, acceptedSnapshotId: snapshot.id }
+    }
+    if (latest !== undefined) {
+      const local = (await this.collect(material)).manifest
+      const plan = this.buildRestorePlan(state.accepted as SyncSnapshotMetadata, state.baseline, local, latest)
+      this.pendingPlan = plan
+      this.pendingManifest = latest
+      this.pendingAccepted = {
+        metadata: state.accepted as SyncSnapshotMetadata,
+        snapshotId: state.acceptedSnapshotId as string,
       }
-      if (latest !== undefined) {
-        const local = (await this.collect(material)).manifest
-        const plan = this.buildRestorePlan(state.accepted as SyncSnapshotMetadata, state.baseline, local, latest)
-        this.pendingPlan = plan
-        this.pendingManifest = latest
-        await this.applyHarmless(plan, latest)
-        state = { ...state, baseline: redactedBaseline(latest), lastSyncAt: new Date().toISOString() }
-        await this.saveState(state)
-        this.ctx.emit('sync/restore-plan', plan)
-      }
-      return {
-        direction: 'pull',
-        ...(state.accepted === undefined ? {} : { revision: state.accepted.revision }),
-        ...(this.pendingPlan === undefined ? {} : { restorePlan: this.pendingPlan }),
-        status: await this.status(),
-      }
-    } finally {
-      this.running = false
+      await this.prepareProfiles(latest)
+      await this.applyHarmless(plan, latest)
+      this.ctx.emit('sync/restore-plan', plan)
+    }
+    return {
+      direction: 'pull',
+      ...(state.accepted === undefined ? {} : { revision: state.accepted.revision }),
+      ...(this.pendingPlan === undefined ? {} : { restorePlan: this.pendingPlan }),
+      status: await this.status(),
     }
   }
 
@@ -866,7 +989,8 @@ export class SupabaseSyncProvider extends SyncService {
         const localHash = here.get(file.path)
         const baseHash = base.get(file.path)
         if (localHash === file.sha256) continue
-        if (baseHash !== undefined && localHash !== baseHash && file.sha256 !== baseHash) {
+        if (file.sha256 === baseHash) continue
+        if (localHash !== baseHash) {
           conflicts.push({
             id: `${category}:${file.path}`,
             category,
@@ -896,12 +1020,9 @@ export class SupabaseSyncProvider extends SyncService {
       const here = local.profiles.find(value => value.id === profile.id)?.profilePatch
       const base = baseline?.profiles.find(value => value.id === profile.id)?.profilePatch
       if (canonicalJson(here ?? null) === canonicalJson(profile.profilePatch ?? null)) continue
+      if (canonicalJson(profile.profilePatch ?? null) === canonicalJson(base ?? null)) continue
       const key = `profiles/${profile.id}/cordis.patch.yml`
-      if (
-        base !== undefined &&
-        canonicalJson(here ?? null) !== canonicalJson(base) &&
-        canonicalJson(profile.profilePatch ?? null) !== canonicalJson(base)
-      ) {
+      if (canonicalJson(here ?? null) !== canonicalJson(base ?? null)) {
         conflicts.push({
           id: `profiles:${profile.id}`,
           category: 'profiles',
@@ -915,12 +1036,9 @@ export class SupabaseSyncProvider extends SyncService {
     const remoteHome = remote.profiles.find(value => value.homePatch !== undefined)?.homePatch
     const localHome = local.profiles.find(value => value.homePatch !== undefined)?.homePatch
     const baseHome = baseline?.profiles.find(value => value.homePatch !== undefined)?.homePatch
-    if (remoteHome !== undefined && canonicalJson(localHome ?? null) !== canonicalJson(remoteHome)) {
-      if (
-        baseHome !== undefined &&
-        canonicalJson(localHome ?? null) !== canonicalJson(baseHome) &&
-        canonicalJson(remoteHome) !== canonicalJson(baseHome)
-      ) {
+    if (remoteHome !== undefined && canonicalJson(localHome ?? null) !== canonicalJson(remoteHome)
+      && canonicalJson(remoteHome) !== canonicalJson(baseHome ?? null)) {
+      if (canonicalJson(localHome ?? null) !== canonicalJson(baseHome ?? null)) {
         conflicts.push({
           id: 'profiles:home',
           category: 'profiles',
@@ -942,7 +1060,21 @@ export class SupabaseSyncProvider extends SyncService {
           const localPlugin = local.profiles
             .find(value => value.id === profile.id)
             ?.plugins.find(value => value.name === plugin.name)
-          return JSON.stringify(localPlugin) !== JSON.stringify(plugin)
+          const basePlugin = baseline?.profiles
+            .find(value => value.id === profile.id)
+            ?.plugins.find(value => value.name === plugin.name)
+          if (comparablePlugin(localPlugin) === comparablePlugin(plugin)) return false
+          if (comparablePlugin(plugin) === comparablePlugin(basePlugin)) return false
+          if (comparablePlugin(localPlugin) !== comparablePlugin(basePlugin))
+            conflicts.push({
+              id: `plugins:${profile.id}:${plugin.name}`,
+              category: 'plugins',
+              key: `${profile.id}:${plugin.name}`,
+              secret: false,
+              sourceDeviceId: remote.sourceDeviceId,
+              remoteChangedAt: remote.createdAt,
+            })
+          return true
         })
         .map(plugin => ({
           profileId: profile.id,
@@ -980,6 +1112,16 @@ export class SupabaseSyncProvider extends SyncService {
       credentials,
       conflicts,
       restartRequired: plugins.length > 0,
+    }
+  }
+
+  private async prepareProfiles(manifest: SyncManifestV1): Promise<void> {
+    for (const profile of manifest.profiles) {
+      const path = join(this.dshHome, 'profiles', safeRelative(profile.id), 'package.json')
+      try { await stat(path) } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+        await writeFileAtomic(path, `${JSON.stringify({ private: true, type: 'module', dependencies: {}, dsh: { profile: { bundles: [] } } }, null, 2)}\n`, { mode: 0o600, dirMode: 0o700 })
+      }
     }
   }
 
@@ -1033,13 +1175,12 @@ export class SupabaseSyncProvider extends SyncService {
       if (file === undefined) continue
       if (action.category === 'settings') {
         const settings = this.ctx.get('settings')
-        if (settings === undefined) continue
+        if (settings === undefined) throw new Error('settings provider is required to restore settings')
         const sections = JSON.parse(Buffer.from(file.content, 'base64').toString('utf8')) as Record<
           string,
           Record<string, unknown>
         >
-        for (const [namespace, section] of Object.entries(sections))
-          if (settings.get(namespace) !== undefined) await settings.update(namespace, section)
+        await settings.restoreDocument(sections)
       } else {
         const root = action.category === 'skills' ? join(this.dshHome, 'skills') : join(this.dshHome, '.agent-presets')
         await this.backupAndWrite(
@@ -1080,13 +1221,12 @@ export class SupabaseSyncProvider extends SyncService {
       if (conflict.category === 'settings') {
         if (file === undefined) continue
         const settings = this.ctx.get('settings')
-        if (settings === undefined) continue
+        if (settings === undefined) throw new Error('settings provider is required to restore settings')
         const sections = JSON.parse(Buffer.from(file.content, 'base64').toString('utf8')) as Record<
           string,
           Record<string, unknown>
         >
-        for (const [namespace, section] of Object.entries(sections))
-          if (settings.get(namespace) !== undefined) await settings.update(namespace, section)
+        await settings.restoreDocument(sections)
       } else {
         const root =
           conflict.category === 'skills' ? join(this.dshHome, 'skills') : join(this.dshHome, '.agent-presets')
@@ -1231,20 +1371,27 @@ export class SupabaseSyncProvider extends SyncService {
   }
 
   async applyRestore(approval: SyncRestoreApproval): Promise<SyncRunResult> {
+    return this.operation(() => this.applyReviewedRestore(approval))
+  }
+
+  private async applyReviewedRestore(approval: SyncRestoreApproval): Promise<SyncRunResult> {
     const plan = this.pendingPlan
     const manifest = this.pendingManifest
-    if (plan === undefined || manifest === undefined || plan.revision !== approval.revision)
+    const accepted = this.pendingAccepted
+    if (plan === undefined || manifest === undefined || accepted === undefined || plan.revision !== approval.revision)
       throw new Error('restore plan is missing or stale')
+    for (const conflict of plan.conflicts)
+      if (approval.conflictResolutions[conflict.id] === undefined)
+        throw new Error(`restore conflict ${conflict.id} requires a local or remote choice`)
     const requested = new Set(approval.pluginIds)
     const allowedScripts = new Set(approval.allowLifecycleScriptsFor)
     const material = requested.size === 0 ? undefined : await this.active()
     for (const action of plan.plugins) {
       const id = `${action.profileId}:${action.plugin.name}`
-      if (requested.has(id)) await this.installPlugin(material as ActiveMaterial, action, allowedScripts.has(id))
+      const conflict = plan.conflicts.find(value => value.category === 'plugins' && value.key === id)
+      if (requested.has(id) && (conflict === undefined || approval.conflictResolutions[conflict.id] === 'remote'))
+        await this.installPlugin(material as ActiveMaterial, action, allowedScripts.has(id))
     }
-    for (const conflict of plan.conflicts)
-      if (approval.conflictResolutions[conflict.id] === undefined)
-        throw new Error(`restore conflict ${conflict.id} requires a local or remote choice`)
     await this.applyResolvedConflicts(plan, manifest, approval.conflictResolutions)
     const credentials = this.ctx.get('credentials')
     const approvedCredentials = new Set([
@@ -1253,6 +1400,7 @@ export class SupabaseSyncProvider extends SyncService {
         .filter(conflict => conflict.secret && approval.conflictResolutions[conflict.id] === 'remote')
         .map(conflict => conflict.key),
     ])
+    if (approvedCredentials.size > 0 && credentials === undefined) throw new Error('credentials provider is required to restore API keys')
     if (credentials !== undefined)
       for (const key of approvedCredentials) {
         const selected = manifest.credentials.find(value => value.key === key)
@@ -1261,10 +1409,27 @@ export class SupabaseSyncProvider extends SyncService {
           await credentials.set(credentialRef(key), selected.value)
         else await credentials.modifyRecord(parseCredentialKey(key), () => Promise.resolve(selected.value as never))
       }
+    for (const profile of manifest.profiles) {
+      const path = join(this.dshHome, 'profiles', safeRelative(profile.id), 'package.json')
+      const pkg = JSON.parse(await readFile(path, 'utf8')) as RestoredPackageJson
+      const installed = new Set(Object.keys(pkg.dependencies ?? {}))
+      const bundles = profile.bundleOrder.filter(name => !profile.plugins.some(plugin => plugin.name === name) || installed.has(name))
+      await this.backupAndWrite(path, `${JSON.stringify({ ...pkg, dsh: { ...pkg.dsh, profile: { ...pkg.dsh?.profile, bundles } } }, null, 2)}\n`)
+    }
     const state = await this.localState()
-    await this.saveState({ ...state, restartRequired: state.restartRequired || approval.pluginIds.length > 0 })
+    const materialForState = await this.active()
+    await this.saveState({
+      ...state,
+      accepted: accepted.metadata,
+      acceptedSnapshotId: accepted.snapshotId,
+      baseline: redactedBaseline(manifest),
+      publishedHash: this.manifestHash(manifest, materialForState.vaultKey),
+      lastSyncAt: new Date().toISOString(),
+      restartRequired: state.restartRequired || approval.pluginIds.length > 0,
+    })
     this.pendingPlan = undefined
     this.pendingManifest = undefined
+    this.pendingAccepted = undefined
     return { direction: 'pull', revision: plan.revision, status: await this.status() }
   }
 
@@ -1303,14 +1468,16 @@ export class SupabaseSyncProvider extends SyncService {
     return recoveryKey
   }
   async deleteCloudData(): Promise<void> {
-    await this.active()
-    await this.requireBackend().deleteCloudData()
-    await Promise.all([this.storage.delete(VAULT_KEY), this.storage.delete(VAULT_ID), this.storage.delete(DEVICE_ID)])
-    await this.saveState({})
-    this.pendingPlan = undefined
-    this.pendingManifest = undefined
-    this.unsubscribe?.()
-    this.unsubscribe = undefined
+    if (this.running) throw new Error('a sync operation is already running')
+    this.running = true
+    try {
+      await this.active()
+      await this.requireBackend().deleteCloudData()
+      await this.logout()
+      await this.saveState({})
+    } finally {
+      this.running = false
+    }
   }
 }
 

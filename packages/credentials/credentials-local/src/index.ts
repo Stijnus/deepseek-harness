@@ -663,6 +663,14 @@ export class LocalCredentialProvider extends CredentialProvider {
     return Promise.resolve({ configured: true, kind: stored.kind, writable: true })
   }
 
+  override listReferences(): Promise<readonly CredentialRef[]> {
+    return Promise.resolve([...this.values.keys()].map(credentialRef))
+  }
+
+  override readStoredReference(ref: CredentialRef): Promise<string | undefined> {
+    return Promise.resolve(this.values.get(ref))
+  }
+
   override listRecords(): Promise<readonly CredentialRecordEntry[]> {
     return Promise.resolve([...this.records].map(([key, record]) => ({
       // The parser has already proven every stored key addressable.

@@ -64,6 +64,15 @@ describe('the credentials seam through the memory provider', () => {
     expect(events).toEqual([REF, REF])
   })
 
+  it('enumerates and reads only provider-managed scalar references', async () => {
+    const other = credentialRef('OTHER_API_KEY')
+    const ctx = await boot({ DEEPSEEK_API_KEY: 'sk-seeded', OTHER_API_KEY: 'other-secret' })
+
+    expect(await ctx.credentials.listReferences()).toEqual([REF, other])
+    expect(await ctx.credentials.readStoredReference(REF)).toBe('sk-seeded')
+    expect(await ctx.credentials.readStoredReference(credentialRef('AMBIENT_ONLY'))).toBeUndefined()
+  })
+
   it('rejects an empty set and keeps an absent unset silent', async () => {
     const ctx = await boot()
     const events: CredentialRef[] = []

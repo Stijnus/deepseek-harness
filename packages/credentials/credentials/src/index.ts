@@ -224,14 +224,25 @@ export abstract class CredentialProvider extends Service {
   abstract describeRecord(key: CredentialKey): Promise<CredentialRecordInfo>
 
   /**
-   * Enumerate every stored record's address and tag. Unlike the reference
-   * half, which has no enumeration because configuration surfaces learn which
-   * references exist from settings schemas, records have no such discovery
-   * path: a surface that cannot list them cannot show what a user is
-   * authorized for, nor find an orphan left by an uninstalled plugin.
+   * Enumerate every stored record's address and tag. A configuration surface
+   * uses this to show what a user authorized and find an orphan left by an
+   * uninstalled plugin.
    * @returns every stored record, values excluded.
    */
   abstract listRecords(): Promise<readonly CredentialRecordEntry[]>
+
+  /**
+   * Enumerate provider-managed scalar references without their values; excludes ambient environment discovery.
+   * @returns stored reference names available for encrypted account backup.
+   */
+  abstract listReferences(): Promise<readonly CredentialRef[]>
+
+  /**
+   * Read one provider-managed scalar value without consulting environment layers.
+   * @param ref - stored reference to read.
+   * @returns stored secret, or undefined when only an ambient source provides it.
+   */
+  abstract readStoredReference(ref: CredentialRef): Promise<string | undefined>
 
   /**
    * Serialized read-modify-write over one record — the only write path.

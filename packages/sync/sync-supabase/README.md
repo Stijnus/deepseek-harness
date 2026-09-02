@@ -26,9 +26,11 @@ GitHub OAuth and email magic links use PKCE through a random loopback port and t
 
 Snapshots and private plugins use AES-256-GCM with HKDF-derived per-object keys and fresh nonces. Devices sign chained snapshot metadata. Pull rejects invalid authentication tags, signatures, hashes, parent revisions, and rollback generations.
 
-Private `file:` and `link:` plugins are packed without lifecycle scripts. Restore validates archive entries, content hash, package name, reviewed lifecycle scripts, and built exports before a scripts-disabled `pnpm` install. Registry and Git plugins with lifecycle scripts require a second, per-package approval and use a narrow `--allow-build` value. Newly installed plugins require a Host restart.
+Private `file:` and `link:` plugins are packed without lifecycle scripts. Restore validates archive entries, content hash, package name, lifecycle scripts, and built exports before a scripts-disabled `pnpm` install. Registry and Git plugins use the exact captured source and a narrow `--allow-build` value when their captured lifecycle scripts are required. Newly installed plugins require a Host restart.
 
 Snapshot collection treats an absent `profiles/` directory as empty and accepts an initialized dependency-free profile without `pnpm-lock.yaml`. Environment-backed `!!js` patch expressions remain portable, while suspected inline credential values reject the snapshot. Any other unreadable or incomplete existing profile fails collection before upload, so one profile cannot silently remove the others from a snapshot.
+
+After authentication and device approval, the default automatic mode restores complete stored settings, provider-managed credentials, profiles, and plugins, then publishes later local changes after they settle. A first restore chooses authenticated cloud content for conflicts and creates local backups; later independent edits merge, while later conflicts stop before publication for review. Environment-only credentials are never collected. A local checkpoint failure after cloud commit never removes committed blobs. Cloud deletion signs out locally so a status refresh cannot recreate the vault.
 
 See the [user guide](../../../docs/user/guide/account-sync.md), [deployment guide](../../../docs/cookbook/supabase-sync-deployment.md), [threat model](../../../docs/subsystems/sync-threat-model.md), and [sync subsystem](../../../docs/subsystems/sync.md).
 
@@ -44,7 +46,7 @@ None; encrypted account synchronization does not alter model requests.
 
 - V1 supports one personal vault per account and no organization sharing.
 - Revocation cannot erase plaintext already downloaded to another device.
-- A target profile directory must exist before a reviewed plugin can be restored into it.
+- Automatic restore creates missing target profile directories before plugin installation.
 - Hosted integration tests require a dedicated Supabase Cloud staging project; Docker remains an optional migration and RLS fallback.
 
 ### Dev Note
