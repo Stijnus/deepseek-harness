@@ -22,7 +22,7 @@ import type { WorkspaceId, WorkspaceView } from '@deepseek-ai/dsh-api-workspace-
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { WorkspaceBrowserProps } from '../contract/slots.ts'
 import type { SessionNode, SessionOrderBy } from '../tree.ts'
-import { deriveFlat, deriveGroups, deriveSearchResults, UNGROUPED_KEY } from '../tree.ts'
+import { deriveArchived, deriveFlat, deriveGroups, deriveSearchResults, UNGROUPED_KEY } from '../tree.ts'
 import { ProjectRowItem, SearchResultItem, SessionNodeItem } from './Rows.tsx'
 import { FLAT_SESSION_ORDER_KEY } from '../stores.ts'
 import { WorkspacePickFlow } from '../WorkspacePicker.tsx'
@@ -161,14 +161,24 @@ function nextSessionOrderAccount({
 }
 
 /** Grouping and ordering menu; own open state so it resets with the wide chrome. */
-function ViewOptionsMenu({ groupBy, orderBy, onGroupPick, onOrderPick, t }: {
+function ViewOptionsMenu({ groupBy, orderBy, onGroupPick, onOrderPick, onExpandAll, onCollapseAll, t }: {
   groupBy: 'workspace' | 'flat'
   orderBy: SessionOrderBy
   onGroupPick: (mode: 'workspace' | 'flat') => void
   onOrderPick: (mode: SessionOrderBy) => void
+  /** Grouped mode only: fold or open every workspace group at once. */
+  onExpandAll?: (() => void) | undefined
+  onCollapseAll?: (() => void) | undefined
   t: WorkspaceBrowserProps['t']
 }) {
   const [open, setOpen] = useState(false)
+  const expansionItems = onExpandAll === undefined || onCollapseAll === undefined
+    ? []
+    : [
+      { type: 'separator' as const, id: 'expansion-separator' },
+      { id: 'expand-all', label: t('group.expandAll') },
+      { id: 'collapse-all', label: t('group.collapseAll') },
+    ]
   return (
     <Menu
       open={open}
@@ -181,11 +191,14 @@ function ViewOptionsMenu({ groupBy, orderBy, onGroupPick, onOrderPick, t }: {
         { type: 'label' as const, id: 'order-by', text: t('orderBy.label') },
         { id: 'manual', label: t('orderBy.manual') },
         { id: 'updated', label: t('orderBy.updated') },
+        ...expansionItems,
       ]}
       selectedIds={[groupBy, orderBy]}
       onSelect={(id) => {
         if (id === 'workspace' || id === 'flat') onGroupPick(id)
         else if (id === 'manual' || id === 'updated') onOrderPick(id)
+        else if (id === 'expand-all') onExpandAll?.()
+        else if (id === 'collapse-all') onCollapseAll?.()
         setOpen(false)
       }}
       align="end"
@@ -206,6 +219,40 @@ function ViewOptionsMenu({ groupBy, orderBy, onGroupPick, onOrderPick, t }: {
         </Tooltip>
       )}
     />
+  )
+}
+
+/** Pinned bottom section: archived sessions restored through the row menu. */
+function ArchivedSection({ rows, home, onRestore, t }: {
+  rows: readonly SessionNode[]
+  home: string | undefined
+  onRestore: (sessionId: SessionNode['id']) => void
+  t: WorkspaceBrowserProps['t']
+}) {
+  if (rows.length === 0) return null
+  const noop = (): void => {}
+  return (
+    <div className={css.archivedSection}>
+      <div className={css.archivedHeader}>
+        <span className={css.archivedLabel}>{t('group.archived')}</span>
+        <span className={css.archivedCount}>{rows.length}</span>
+      </div>
+      {rows.map(node => (
+        <SessionNodeItem
+          key={node.id}
+          node={node}
+          currentId={undefined}
+          now={Date.now()}
+          onOpen={noop}
+          onRename={noop}
+          onFork={noop}
+          onArchive={noop}
+          onRestore={onRestore}
+          home={home}
+          t={t}
+        />
+      ))}
+    </div>
   )
 }
 
@@ -260,6 +307,8 @@ type SessionTreeProps = Pick<
   onSessionRename: (sessionId: SessionNode['id'], currentTitle: string) => void
   /** Archive a session (row menu action; the row disappears on the state echo). */
   onSessionArchive: (sessionId: SessionNode['id']) => void
+  /** Restore an archived session (archived-section row menu action). */
+  onSessionRestore: (sessionId: SessionNode['id']) => void
   /** Session order behavior: fixed after edits, or additionally promoted by user activity. */
   orderBy: SessionOrderBy
 }
@@ -267,7 +316,7 @@ type SessionTreeProps = Pick<
 /** The scrolling session tree; unmounting drops the sessions subscription and expand-all state. */
 function SessionTree({
   useSessions, useSessionPendingInteraction, startSession, open, forkSession, workspaces, archivedSessionIds,
-  onRenameRequest, onDeleteRequest, onSessionRename, onSessionArchive,
+  onRenameRequest, onDeleteRequest, onSessionRename, onSessionArchive, onSessionRestore,
   insertWorkspaceBefore, insertSessionBefore, orderBy,
   groupExpansion, setGroupExpanded,
   sessionOrderByAccount, sessionUpdatedAtByAccount, syncSessionOrderAccount, setSessionOrder, home, t,
@@ -346,6 +395,10 @@ function SessionTree({
         : { ungroupedOrder: sessionOrderByAccount[UNGROUPED_KEY] }),
     }),
     [list, orderedWorkspaces, archivedSessionIds, pendingInteractions, expandedGroups, sessionOrderByAccount],
+  )
+  const archivedRows = useMemo(
+    () => deriveArchived(list, archivedSessionIds, pendingInteractions),
+    [list, archivedSessionIds, pendingInteractions],
   )
   const now = Date.now()
   const commitSessionDrag = (activeDrag: DragState, over: NonNullable<DragState['over']>): void => {
@@ -433,7 +486,7 @@ function SessionTree({
         role="tree"
         aria-label={t('section.sessions')}
       >
-        {groups.length === 0 && (
+        {groups.length === 0 && archivedRows.length === 0 && (
           <div className={css.empty}>{t('empty.none')}</div>
         )}
         {groups.map((group) => {
@@ -565,6 +618,7 @@ function SessionTree({
                     onFork={forkSession}
                     onArchive={onSessionArchive}
                     drag={dragProps}
+                    home={home}
                     t={t}
                   />
                 )
@@ -584,6 +638,12 @@ function SessionTree({
             </div>
           )
         })}
+        <ArchivedSection
+          rows={archivedRows}
+          home={home}
+          onRestore={onSessionRestore}
+          t={t}
+        />
       </div>
       <span className={css.fade} />
     </div>
@@ -593,7 +653,7 @@ function SessionTree({
 /** The flat "In one list" body: every session is one draggable top-level row. */
 function FlatList({
   useSessions, useSessionPendingInteraction, open, forkSession, onSessionRename, onSessionArchive,
-  archivedSessionIds,
+  onSessionRestore, archivedSessionIds, home,
   orderBy, sessionOrderByAccount, sessionUpdatedAtByAccount, syncSessionOrderAccount, setSessionOrder, t,
 }: Pick<
   SessionTreeProps,
@@ -603,7 +663,9 @@ function FlatList({
   | 'forkSession'
   | 'onSessionRename'
   | 'onSessionArchive'
+  | 'onSessionRestore'
   | 'archivedSessionIds'
+  | 'home'
   | 'orderBy'
   | 'sessionOrderByAccount'
   | 'sessionUpdatedAtByAccount'
@@ -615,6 +677,10 @@ function FlatList({
   const pendingInteractions = useSessionPendingInteraction(s => s)
   const baseRows = useMemo(
     () => deriveFlat(list, archivedSessionIds, pendingInteractions),
+    [list, archivedSessionIds, pendingInteractions],
+  )
+  const archivedRows = useMemo(
+    () => deriveArchived(list, archivedSessionIds, pendingInteractions),
     [list, archivedSessionIds, pendingInteractions],
   )
   const sessionIds = useMemo(() => baseRows.map(row => row.id), [baseRows])
@@ -668,7 +734,7 @@ function FlatList({
   return (
     <div className={clsx(css.treeBody, css.wide)}>
       <div className={clsx(css.list, css.flatList)} role="tree" aria-label={t('section.sessions')}>
-        {rows.length === 0 && (
+        {rows.length === 0 && archivedRows.length === 0 && (
           <div className={css.empty}>{t('empty.none')}</div>
         )}
         {rows.map((node) => {
@@ -683,6 +749,7 @@ function FlatList({
               onRename={onSessionRename}
               onFork={forkSession}
               onArchive={onSessionArchive}
+              home={home}
               flat
               drag={{
                 start: () => {
@@ -707,6 +774,12 @@ function FlatList({
             />
           )
         })}
+        <ArchivedSection
+          rows={archivedRows}
+          home={home}
+          onRestore={onSessionRestore}
+          t={t}
+        />
       </div>
       <span className={css.fade} />
     </div>
@@ -815,6 +888,7 @@ export function WorkspaceBrowser({
   deleteWorkspace,
   insertWorkspaceBefore,
   archiveSession,
+  unarchiveSession,
   insertSessionBefore,
   createWorkspace,
   searchSessions,
@@ -1032,6 +1106,27 @@ export function WorkspaceBrowser({
     })
   }
 
+  // Restore is equally dialog-free: it reverses the durable archive set, so
+  // the archived row disappears and the session reappears in its group on the
+  // echo. Failures follow the same non-fatal diagnostic posture.
+  const onSessionRestore = (sessionId: SessionNode['id']) => {
+    unarchiveSession(sessionId).catch((reason: unknown) => {
+      console.warn('session unarchive rejected:', reason)
+    })
+  }
+
+  // Expand/collapse-all scope: every real group plus the ungrouped bucket.
+  const expansionKeys = useMemo(
+    () => [
+      ...workspaces.map(workspace => workspace.workspaceId as string),
+      UNGROUPED_KEY,
+    ],
+    [workspaces],
+  )
+  const allGroupsToggleable = groupBy === 'workspace' && workspaces.length > 0
+  const onExpandAll = (): void => { actions.setAllGroupExpansion(expansionKeys, true) }
+  const onCollapseAll = (): void => { actions.setAllGroupExpansion(expansionKeys, false) }
+
   // Delete dialog is separate from the row so a successful removal can
   // unmount that row without tearing down the in-flight confirmation state.
   const [deleteTarget, setDeleteTarget] = useState<{ workspaceId: WorkspaceId; title: string } | null>(null)
@@ -1139,6 +1234,8 @@ export function WorkspaceBrowser({
               orderBy={orderBy}
               onGroupPick={(mode) => { actions.setGroupBy(mode) }}
               onOrderPick={(mode) => { actions.setOrderBy(mode) }}
+              onExpandAll={allGroupsToggleable ? onExpandAll : undefined}
+              onCollapseAll={allGroupsToggleable ? onCollapseAll : undefined}
               t={t}
             />
           )}
@@ -1221,7 +1318,9 @@ export function WorkspaceBrowser({
                 useSessions={useSessions} useSessionPendingInteraction={useSessionPendingInteraction}
                 open={open} forkSession={forkSession}
                 onSessionRename={onSessionRename} onSessionArchive={onSessionArchive}
+                onSessionRestore={onSessionRestore}
                 archivedSessionIds={archivedSessionIds}
+                home={home}
                 orderBy={orderBy}
                 sessionOrderByAccount={sessionOrderByAccount}
                 sessionUpdatedAtByAccount={sessionUpdatedAtByAccount}
@@ -1236,6 +1335,7 @@ export function WorkspaceBrowser({
                 useSessionPendingInteraction={useSessionPendingInteraction}
                 onSessionRename={onSessionRename}
                 onSessionArchive={onSessionArchive}
+                onSessionRestore={onSessionRestore}
                 forkSession={forkSession}
                 workspaces={workspaces}
                 groupExpansion={groupExpansion}

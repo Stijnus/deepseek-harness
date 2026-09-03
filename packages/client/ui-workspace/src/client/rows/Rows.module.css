@@ -359,6 +359,20 @@
   color: var(--dsw-alias-label-caption);
 }
 
+/* Workspace session count: trailing muted metadata before the row actions. */
+.projectCount {
+  flex: none;
+  margin-left: 8px;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+/* Archived rows are read-only: no open navigation, so no pointer affordance. */
+.archivedRow {
+  cursor: default;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .sessionRow,
   .arrow {

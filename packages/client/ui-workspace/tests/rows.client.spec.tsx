@@ -623,4 +623,55 @@ describe('workspace browser rows', () => {
     )
     expect(screen.getByRole('treeitem').className).toMatch(/dropAfter/)
   })
+
+  it('shows a workspace session-count badge only on real Workspace headers', () => {
+    const project: GroupNode = {
+      key: 'project', workspaceId: wid('project'), cwd: '/projects/project', createdAt: 0, label: 'Project',
+      sessionCount: 3, expanded: false, containsCurrent: false, sessions: [],
+    }
+    const { rerender } = render(<ProjectRowItem group={project} onToggle={vi.fn()} onCreate={vi.fn()} t={t} />)
+    const count = screen.getByText('3')
+    expect(count.getAttribute('title')).toBe('3 个会话')
+    expect(count.className).toMatch(/projectCount/)
+
+    const loose: GroupNode = {
+      key: '', workspaceId: undefined, cwd: undefined, createdAt: undefined, label: '',
+      sessionCount: 2, expanded: false, containsCurrent: false, sessions: [],
+    }
+    rerender(<ProjectRowItem group={loose} onToggle={vi.fn()} onCreate={vi.fn()} t={t} />)
+    expect(screen.queryByText('2')).toBeNull()
+  })
+
+  it('renders an archived row with a Restore-only menu and no open/drag affordance', () => {
+    const node: SessionNode = {
+      id: sid('archived'), title: 'Archived Session', blank: false, running: false,
+      runningSubagentCount: 0, completed: true, hasActiveSchedule: false, updatedAt: 0,
+      cwd: '/projects/project',
+    }
+    const onOpen = vi.fn()
+    const onRestore = vi.fn()
+    const view = render(
+      <SessionNodeItem node={node} currentId={undefined} now={0} onOpen={onOpen}
+        onRename={vi.fn()} onFork={vi.fn()} onArchive={vi.fn()} onRestore={onRestore} t={t} />,
+    )
+    const row = screen.getByRole('treeitem')
+    expect(row.getAttribute('draggable')).not.toBe('true')
+    fireEvent.click(row)
+    expect(onOpen).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: '会话“Archived Session”的操作' }))
+    expect(screen.getByRole('menuitem', { name: '恢复会话' })).toBeTruthy()
+    expect(screen.queryByRole('menuitem', { name: '归档会话' })).toBeNull()
+    expect(screen.queryByRole('menuitem', { name: '重命名' })).toBeNull()
+    fireEvent.click(screen.getByRole('menuitem', { name: '恢复会话' }))
+    expect(onRestore).toHaveBeenCalledWith(node.id)
+
+    // Removing the restore affordance returns the row to the ordinary variant.
+    view.rerender(
+      <SessionNodeItem node={node} currentId={undefined} now={0} onOpen={onOpen}
+        onRename={vi.fn()} onFork={vi.fn()} onArchive={vi.fn()} t={t} />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: '会话“Archived Session”的操作' }))
+    expect(screen.getByRole('menuitem', { name: '归档会话' })).toBeTruthy()
+  })
 })

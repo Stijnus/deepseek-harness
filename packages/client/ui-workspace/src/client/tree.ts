@@ -41,6 +41,8 @@ export interface SessionNode {
   /** The current list projection contains at least one active Schedule record. */
   hasActiveSchedule: boolean
   updatedAt: number
+  /** Absolute canonical working directory (session hover card path line). */
+  cwd?: string
 }
 
 /** Session order selected by the Workspace browser. */
@@ -256,6 +258,7 @@ function sessionNode(
     completed: s.completed === true,
     hasActiveSchedule: hasActiveSchedule(s),
     updatedAt: s.updatedAt,
+    ...(s.cwd === undefined || s.cwd === '' ? {} : { cwd: s.cwd }),
     ...(pendingInteraction === undefined ? {} : { pendingInteraction }),
   }
 }
@@ -424,4 +427,29 @@ export function deriveSearchResults(
     }),
     hasMore: content.hasMore || ordered.length > limit,
   }
+}
+
+/**
+ * Derive the pinned archived section rows: sessions in the registry-global
+ * archive set that still exist in the list, in archive order. Archived
+ * sessions match no other derivation, so this section is their only surface.
+ * @param list - sessions list snapshot.
+ * @param archivedSessionIds - registry-global archive set in archive order.
+ * @param pendingInteractions - pending UI interactions by Session.
+ * @returns non-blank archived rows; each row is openable nowhere in place.
+ */
+export function deriveArchived(
+  list: SessionListState,
+  archivedSessionIds: readonly SessionId[],
+  pendingInteractions: SessionPendingInteractions,
+): SessionNode[] {
+  const descendants = indexSubagentDescendants(list.byId)
+  const rows: SessionNode[] = []
+  for (const id of archivedSessionIds) {
+    const summary = list.byId[id]
+    // A log deleted after archiving (or a provisional blank row) cannot render.
+    if (summary === undefined || summary.blank) continue
+    rows.push(sessionNode(summary, descendants, pendingInteractions))
+  }
+  return rows
 }

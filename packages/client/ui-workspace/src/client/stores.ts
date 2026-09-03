@@ -35,6 +35,8 @@ type WorkspaceViewActions = {
   setGroupBy: (draft: WorkspaceViewState, mode: SessionGroupBy) => void
   setOrderBy: (draft: WorkspaceViewState, mode: SessionOrderBy) => void
   setGroupExpanded: (draft: WorkspaceViewState, key: string, expanded: boolean) => void
+  /** Set every supplied group's folded state at once (browser expand/collapse-all). */
+  setAllGroupExpansion: (draft: WorkspaceViewState, keys: readonly string[], expanded: boolean) => void
   retainAccountKeys: (draft: WorkspaceViewState, workspaceKeys: readonly string[]) => void
   syncSessionOrderAccount: (
     draft: WorkspaceViewState,
@@ -63,6 +65,13 @@ export function createWorkspaceViewStore(): EngineStoreHandle<WorkspaceViewState
       setGroupBy: (d, mode: SessionGroupBy) => { d.groupBy = mode },
       setOrderBy: (d, mode: SessionOrderBy) => { d.orderBy = mode },
       setGroupExpanded: (d, key: string, expanded: boolean) => { d.groupExpansion[key] = expanded },
+      setAllGroupExpansion: (d, keys: readonly string[], expanded: boolean) => {
+        for (const key of keys) {
+          // Collapse writes an explicit false so the current-group auto-expand
+          // effect does not reopen the folded selection on the next change.
+          d.groupExpansion[key] = expanded
+        }
+      },
       retainAccountKeys: (d, workspaceKeys: readonly string[]) => {
         const retained = new Set(workspaceKeys)
         d.groupExpansion = Object.fromEntries(

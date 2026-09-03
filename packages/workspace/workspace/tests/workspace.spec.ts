@@ -941,4 +941,41 @@ describe('registry-global session archive', () => {
     const upgraded = await harness({ pool: legacy })
     expect(upgraded.registry.archivedSessionIds).toEqual([])
   })
+
+  it('unarchives durably, keeps the accounting slot, and skips absent ids without writing', async () => {
+    const dir = await makeDir('unarchive-home')
+    const result = await harness({ sessions: [header('kept', dir, 100), header('gone', dir, 200)] })
+    const workspace = result.registry.list()[0]!
+    await result.registry.archiveSession(SessionId('gone'))
+    await result.registry.archiveSession(SessionId('kept'))
+    expect(result.registry.archivedSessionIds).toEqual(['gone', 'kept'])
+    const writesAfterArchive = result.changes.filter(change => change.table === '').length
+
+    await result.registry.unarchiveSession(SessionId('gone'))
+    expect(result.registry.archivedSessionIds).toEqual(['kept'])
+    // Unarchiving never touches the workspace account: the slot stays put.
+    expect(workspace.sessionIds).toEqual(expect.arrayContaining(['kept', 'gone']))
+    expect(storedState(result.pool).archivedSessionIds).toEqual(['kept'])
+    expect(result.changes.filter(change => change.table === '').length).toBe(writesAfterArchive + 1)
+    const writesAfterUnarchive = result.changes.filter(change => change.table === '').length
+
+    // Absent ids resolve without a medium write or a change event.
+    await result.registry.unarchiveSession(SessionId('gone'))
+    await result.registry.unarchiveSession(SessionId('ghost'))
+    expect(result.registry.archivedSessionIds).toEqual(['kept'])
+    expect(result.changes.filter(change => change.table === '').length).toBe(writesAfterUnarchive)
+  })
+
+  it('persists unarchive across restarts and restores the session to its group surface', async () => {
+    const dir = await makeDir('unarchive-restart')
+    const pool = new MemoryMediaPool()
+    const first = await harness({ pool, sessions: [header('s1', dir, 100)] })
+    await first.registry.archiveSession(SessionId('s1'))
+    await first.registry.unarchiveSession(SessionId('s1'))
+    await first.fiber.dispose()
+
+    const second = await harness({ pool, sessions: [header('s1', dir, 100)] })
+    expect(second.registry.archivedSessionIds).toEqual([])
+    expect(second.registry.list()[0]!.sessionIds).toContain('s1')
+  })
 })

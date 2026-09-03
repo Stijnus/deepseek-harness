@@ -5,7 +5,7 @@ import type { SessionPendingInteractionBase } from '@deepseek-ai/dsh-client-ui-s
 import type { ScheduleId, ScheduleRecord } from '@deepseek-ai/dsh-schedule/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import {
-  deriveFlat, deriveGroups, deriveSearchResults, workspaceLabel,
+  deriveArchived, deriveFlat, deriveGroups, deriveSearchResults, workspaceLabel,
   UNGROUPED_KEY,
 } from '../src/client/tree.ts'
 import { createWorkspaceViewStore } from '../src/client/stores.ts'
@@ -332,6 +332,25 @@ describe('deriveFlat', () => {
   })
 })
 
+describe('deriveArchived', () => {
+  it('returns non-blank archived rows in archive order with directory metadata', () => {
+    const kept = summary('kept', 20, '/projects/alpha')
+    const gone = summary('gone', 10, '/projects/alpha')
+    const blank = { ...summary('blank', 5, '/projects/alpha'), blank: true }
+    const rows = deriveArchived(list(kept, gone, blank), archived('gone', 'ghost', 'kept'), noAttention)
+    expect(rows.map(row => row.id)).toEqual([gone.id, kept.id])
+    expect(rows[0]?.cwd).toBe('/projects/alpha')
+    expect(rows.every(row => row.blank === false)).toBe(true)
+    // Row facts flow through the shared session projection (status/title).
+    expect(rows[0]).toMatchObject({ title: 'gone', running: false, completed: false })
+  })
+
+  it('emits nothing for an empty archive set or sessions whose log is gone', () => {
+    expect(deriveArchived(list(), archived(), noAttention)).toEqual([])
+    expect(deriveArchived(list(summary('kept', 1)), archived('ghost'), noAttention)).toEqual([])
+  })
+})
+
 describe('deriveSearchResults archive filtering', () => {
   it('archived sessions never match — not by title and not via a backend content hit', () => {
     const hit = summary('hit', 2)
@@ -514,6 +533,16 @@ describe('createWorkspaceViewStore', () => {
     expect(snapshot.groupExpansion).toEqual({ '': true, alpha: true })
     expect(snapshot.sessionOrderByAccount).toEqual({ alpha: ['alpha-session'] })
     expect(snapshot.sessionUpdatedAtByAccount).toEqual({ alpha: { 'alpha-session': 2 } })
+  })
+
+  it('folds or opens every supplied group key at once', () => {
+    const store = createWorkspaceViewStore().create()
+    store.actions.setAllGroupExpansion(['alpha', 'beta', UNGROUPED_KEY], true)
+    expect(store.getSnapshot().groupExpansion).toEqual({ alpha: true, beta: true, '': true })
+    // Collapse writes an explicit false so the selection effect never
+    // reopens a deliberately folded group.
+    store.actions.setAllGroupExpansion(['alpha', 'beta', UNGROUPED_KEY], false)
+    expect(store.getSnapshot().groupExpansion).toEqual({ alpha: false, beta: false, '': false })
   })
 })
 
