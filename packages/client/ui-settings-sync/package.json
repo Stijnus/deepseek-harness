@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-client-ui-settings-sync",
   "description": "Account & Sync settings section with device and restore review controls",
-  "version": "0.1.2-alpha.2",
+  "version": "0.1.2-rc.1",
   "publishConfig": { "access": "public" },
   "repository": { "type": "git", "url": "git+https://github.com/deepseek-ai/deepseek-harness.git", "directory": "packages/client/ui-settings-sync" },
   "type": "module",

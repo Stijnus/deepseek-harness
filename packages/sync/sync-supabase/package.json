@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-sync-supabase",
   "description": "Supabase transport, OS-keychain, portable collector, and safe restore provider for encrypted Harness sync",
-  "version": "0.1.2-alpha.2",
+  "version": "0.1.2-rc.1",
   "publishConfig": { "access": "public" },
   "repository": {
     "type": "git",
