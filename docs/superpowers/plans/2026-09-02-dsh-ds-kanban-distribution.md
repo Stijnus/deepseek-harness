@@ -743,3 +743,7 @@ Expected: all green. If the mirror produced a diff in the fork tree, inspect it 
 - [ ] **Step 3: Final report**
 
 Report to the owner: repo URL, topics, green CI run id, release URL and asset, npm publish status (and the `NPM_TOKEN` secret action if the npm job is the only red), plus the three install commands from the README.
+
+## Outcome
+
+Task 8 was superseded. The fork retired its `plugins/ds-kanban` copy in commit `727dc52b74` (`chore(ds-kanban): drop in-repo plugin mirror`), and the `web` profile now installs the published package instead of the fork copy. `scripts/sync-fork-copy.sh` remains in the standalone repository but is no longer run against the fork.

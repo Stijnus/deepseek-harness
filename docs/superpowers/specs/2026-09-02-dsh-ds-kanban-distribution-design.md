@@ -18,7 +18,7 @@ Goal: distribute the board as a standalone public package and repo so any DeepSe
 - Audience: public DeepSeek Harness community.
 - Repo: `Stijnus/dsh-ds-kanban`, public.
 - Channels: npm publish plus the public GitHub repo; GitHub topic `dsh-plugin` for discoverability.
-- Source of truth: the new repo. The fork copy at `plugins/ds-kanban` remains as a dev sandbox and mirrors each release.
+- Source of truth: the new repo. The fork copy at `plugins/ds-kanban` was a dev sandbox and release mirror until commit `727dc52b74` retired it; the fork now carries no plugin source.
 
 ## Goals
 
@@ -111,7 +111,7 @@ All channels require a Host restart after install/update/removal (profile compos
 
 - Semver `0.x`. Version bumps live in `package.json`; release by tagging `v<version>` on the repo default branch.
 - Release steps for the maintainer: bump version, run the full suite locally, push, tag `vX.Y.Z`, push tag. CI does the rest.
-- After a successful release, run `scripts/sync-fork-copy.sh <tag>` to mirror the release snapshot into the fork's `plugins/ds-kanban` (the local `web` profile keeps using the fork copy as today). The script copies tracked sources, tests, docs, and build configs but never `node_modules`, `.artifacts`, lockfile drift is re-generated on the fork side by its own install.
+- After a successful release, the local `web` profile installs the published package (`dsh-ds-kanban@0.3.0` at the time of writing). The fork no longer keeps a copy, so `scripts/sync-fork-copy.sh <tag>` is not run against it. The script itself remains in the standalone repo.
 
 ## README rework
 
