@@ -161,15 +161,15 @@ describe('ui-layout client apply', () => {
     expect(saved()).toEqual({ sidebar: 360, rightbar: 820 })
     const layout = ctx.get('layout') as LayoutController
     layout.toggleSidebar()
-    expect(saved()).toEqual({ sidebar: 0, rightbar: 820 })
+    expect(saved()).toEqual({ sidebar: 360, rightbar: 820 })
     await fiber.dispose()
     instance.actions.setSidebar(400)
-    expect(saved()).toEqual({ sidebar: 0, rightbar: 820 })
+    expect(saved()).toEqual({ sidebar: 360, rightbar: 820 })
 
     const reloaded = ctx.plugin({ inject: [...inject], apply })
     await reloaded.await()
     const restored = (slots.entries('root')[0]!.store as ReturnType<typeof createLayoutStore>).create()
-    expect(restored.getSnapshot().layoutInfo).toMatchObject({ sidebar: 280, rightbar: 820 })
+    expect(restored.getSnapshot().layoutInfo).toMatchObject({ sidebar: 360, rightbar: 820 })
   })
 
   it('theme presenter applies the initial snapshot, follows theme/change, and unwinds on dispose', async () => {

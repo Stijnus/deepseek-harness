@@ -15,6 +15,7 @@ describe('createLayoutStore', () => {
       panelInfo: { activePanelId: null },
       layoutInfo: {
         sidebar: 280,
+        lastSidebar: 280,
         viewportWidth: 1920,
         narrowExpanded: false,
         rightbar: null,
@@ -45,13 +46,13 @@ describe('createLayoutStore', () => {
     expect(store.getSnapshot().layoutInfo.sidebar).toBe(420)
   })
 
-  it('toggles the wide sidebar between closed and default width', () => {
+  it('reopens the wide sidebar at its last expanded width', () => {
     const { store, actions } = createLayoutStore().create()
     actions.setSidebar(400)
     actions.toggleSidebar()
-    expect(store.getSnapshot().layoutInfo.sidebar).toBe(0)
+    expect(store.getSnapshot().layoutInfo).toMatchObject({ sidebar: 0, lastSidebar: 400 })
     actions.toggleSidebar()
-    expect(store.getSnapshot().layoutInfo.sidebar).toBe(280)
+    expect(store.getSnapshot().layoutInfo.sidebar).toBe(400)
   })
 
   it('keeps the sidebar preference while toggling its narrow override', () => {
@@ -99,6 +100,14 @@ describe('saved widths', () => {
     expect(restored({ sidebar: -40, rightbar: 640 })).toEqual({ sidebar: 280, rightbar: 640 })
   })
 
+  it('reopens at the saved width after closing it', () => {
+    const { store, actions } = createLayoutStore({ sidebar: 360, rightbar: null }).create()
+    actions.toggleSidebar()
+    expect(store.getSnapshot().layoutInfo.sidebar).toBe(0)
+    actions.toggleSidebar()
+    expect(store.getSnapshot().layoutInfo.sidebar).toBe(360)
+  })
+
   it.each([
     undefined, null, 'corrupt', 42, [], {},
     { sidebar: '360', rightbar: '640' },
@@ -130,11 +139,11 @@ describe('saved widths', () => {
     instance.actions.setSidebar(400)
     expect(set).toHaveBeenCalledTimes(2)
     instance.actions.toggleSidebar()
-    expect(target.getSnapshot()).toEqual({ sidebar: 0, rightbar: 700 })
+    expect(target.getSnapshot()).toEqual({ sidebar: 400, rightbar: 700 })
     stop()
     instance.actions.setRightbar(500)
-    expect(set).toHaveBeenCalledTimes(3)
-    expect(target.getSnapshot()).toEqual({ sidebar: 0, rightbar: 700 })
+    expect(set).toHaveBeenCalledTimes(2)
+    expect(target.getSnapshot()).toEqual({ sidebar: 400, rightbar: 700 })
   })
 
   it('leaves the first-open right panel default unsaved until the width changes again', () => {
