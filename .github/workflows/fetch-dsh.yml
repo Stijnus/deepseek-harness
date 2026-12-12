@@ -1,0 +1,53 @@
+name: fetch-dsh-desktop
+
+on:
+  push:
+    branches: [ci/fetch-dsh-031]
+  workflow_dispatch:
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Read update feed
+        run: |
+          set -euo pipefail
+          FEED=https://download.deepseek.com/dsh-desk/feeds/mac-arm64/nightly-mac.yml
+          curl -fsSL "$FEED" -o feed.yml
+          echo '--- feed ---'
+          cat feed.yml
+          VERSION=$(sed -n 's/^version: *//p' feed.yml | head -1)
+          ZIP=$(sed -n 's/^path: *//p' feed.yml | head -1)
+          SHA=$(sed -n 's/^sha512: *//p' feed.yml | head -1)
+          echo "version=$VERSION"
+          echo "path=$ZIP"
+          for base in \
+            "https://download.deepseek.com/dsh-desk/feeds/mac-arm64" \
+            "https://download.deepseek.com/dsh-desk" \
+            "https://download.deepseek.com/dsh-desk/bin/mac-arm64" \
+            "https://download.deepseek.com"; do
+            echo "probe $base/$ZIP"
+            if curl -fsI "$base/$ZIP" >/dev/null; then
+              echo "ZIP_URL=$base/$ZIP" >> "$GITHUB_ENV"
+              break
+            fi
+          done
+          if [ -z "${ZIP_URL:-}" ]; then
+            echo "no mirror candidate served the zip" >&2
+            exit 1
+          fi
+          echo "ZIP_SHA=$SHA" >> "$GITHUB_ENV"
+          echo "APP_VERSION=$VERSION" >> "$GITHUB_ENV"
+      - name: Download and verify
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 --retry-delay 5 -o app.zip "$ZIP_URL"
+          ls -lh app.zip
+          echo "$ZIP_SHA  app.zip" | sha512sum -c -
+      - uses: actions/upload-artifact@v6
+        with:
+          name: dsh-desktop-${{ env.APP_VERSION }}
+          path: |
+            app.zip
+            feed.yml
+          if-no-files-found: error
