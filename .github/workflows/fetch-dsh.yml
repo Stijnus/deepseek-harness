@@ -16,28 +16,18 @@ jobs:
           curl -fsSL "$FEED" -o feed.yml
           echo '--- feed ---'
           cat feed.yml
-          VERSION=$(sed -n 's/^version: *//p' feed.yml | head -1)
-          ZIP=$(sed -n 's/^path: *//p' feed.yml | head -1)
-          SHA=$(sed -n 's/^sha512: *//p' feed.yml | head -1)
-          echo "version=$VERSION"
-          echo "path=$ZIP"
-          for base in \
-            "https://download.deepseek.com/dsh-desk/feeds/mac-arm64" \
-            "https://download.deepseek.com/dsh-desk" \
-            "https://download.deepseek.com/dsh-desk/bin/mac-arm64" \
-            "https://download.deepseek.com"; do
-            echo "probe $base/$ZIP"
-            if curl -fsI "$base/$ZIP" >/dev/null; then
-              echo "ZIP_URL=$base/$ZIP" >> "$GITHUB_ENV"
-              break
-            fi
-          done
-          if [ -z "${ZIP_URL:-}" ]; then
-            echo "no mirror candidate served the zip" >&2
-            exit 1
-          fi
-          echo "ZIP_SHA=$SHA" >> "$GITHUB_ENV"
-          echo "APP_VERSION=$VERSION" >> "$GITHUB_ENV"
+          VERSION=$(awk '/^version:/{print $2; exit}' feed.yml)
+          ZIP_URL=$(grep -oE 'https://download\.deepseek\.com/[^[:space:]]+\.zip' feed.yml | head -1)
+          SHA=$(awk '/^ *sha512:/{getline; print $1; exit}' feed.yml)
+          echo "version=$VERSION url=$ZIP_URL"
+          test -n "$VERSION"
+          test -n "$ZIP_URL"
+          test -n "$SHA"
+          {
+            echo "APP_VERSION=$VERSION"
+            echo "ZIP_URL=$ZIP_URL"
+            echo "ZIP_SHA=$SHA"
+          } >> "$GITHUB_ENV"
       - name: Download and verify
         run: |
           set -euo pipefail
